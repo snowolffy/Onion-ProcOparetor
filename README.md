@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="#-ทำอะไรได้บ้าง"><b>ความสามารถ</b></a> ·
-  <a href="#-ภาพหน้าจอ"><b>ภาพหน้าจอ</b></a> ·
-  <a href="#-สถาปัตยกรรม"><b>สถาปัตยกรรม</b></a> ·
-  <a href="#-เอกสาร"><b>เอกสาร</b></a> ·
-  <a href="#-เริ่มพัฒนา"><b>เริ่มพัฒนา</b></a>
+  <a href="#features"><b>ความสามารถ</b></a> ·
+  <a href="#screenshots"><b>ภาพหน้าจอ</b></a> ·
+  <a href="#architecture"><b>สถาปัตยกรรม</b></a> ·
+  <a href="#docs"><b>เอกสาร</b></a> ·
+  <a href="#develop"><b>เริ่มพัฒนา</b></a>
 </p>
 
 ระบบควบคุมห้องคอมพิวเตอร์ที่ใช้งานจริงกับเครื่องนักเรียน 40 เครื่องของโรงเรียน ครูใช้ควบคุมโปรแกรมและเว็บไซต์ ดูและล็อกจอนักเรียน จัดสอบบนเครื่อง และสั่งงานจากมือถือหรือปุ่มควบคุมจริง ระบบออกแบบมาให้ทำงานร่วมกับ **Reboot Restore Rx** ที่คืนสภาพดิสก์ทุกครั้งที่เปิดเครื่อง
@@ -25,26 +25,29 @@
 > **English:** A classroom management system for a 40-seat school computer lab. It enforces program and website rules, gives teachers live view and remote control of student screens, runs on-machine exams, and can be driven from a phone or a physical ESP32 remote. It is built on .NET 10 and designed around disk-freeze software (Reboot Restore Rx), so all state lives on the server.
 
 > [!NOTE]
-> ชื่อ "Onion" มาจาก **O**h **N**o, **I**t's **O**bserving **N**ow 🧅
+> ชื่อ "Onion" มาจาก **O**h **N**o, **I**t's **O**bserving **N**ow
 
-## 🧅 ทำอะไรได้บ้าง
+<a id="features"></a>
+## <img src="docs/assets/icons/layers.svg" width="24" height="24" align="top" alt=""> ทำอะไรได้บ้าง
 
 | | ความสามารถ | รายละเอียด |
 |:-:|---|---|
-| 🛡️ | **ควบคุมโปรแกรม** | ปิดโปรแกรมตามผู้ผลิต (Authenticode publisher) และจำแนกเกม/emulator อัตโนมัติด้วยคะแนนและลายนิ้วมือไฟล์ SHA-256 โดยครูเป็นผู้ตัดสินสุดท้าย |
-| 🌐 | **ควบคุมเว็บไซต์** | บล็อกเว็บใน Chrome และ Edge ผ่าน Enterprise Policy, ชุด Allow-list, ป้องกันการเลี่ยง (extension, InPrivate, DevTools) และประวัติเว็บ |
-| 🖥️ | **ควบคุมห้องเรียน** | ล็อก/ปลดล็อกจอ, ส่งข้อความ, ปิด/รีสตาร์ทเครื่อง, Live View จอทุกเครื่อง, ควบคุมจอเครื่องเดียวผ่าน VNC |
-| 🍎 | **เครื่องมือสอน** | เปิด URL/โปรแกรมทั้งห้อง, ยกมือ, แจก/เก็บไฟล์, ส่งจอครูพร้อมเครื่องมือวาด |
-| 📝 | **ระบบสอบ** | คลังโจทย์ (รองรับรูปและสูตร LaTeX), ชุดสอบ, คุมสอบแบบสด, Exam Shell เต็มจอบนเครื่องนักเรียน, ตรวจและส่งออก Excel |
-| 👤 | **บัญชีนักเรียน** | ล็อกอินรายบุคคล, นำเข้ารายชื่อจาก CSV, เลื่อนชั้นปี, พิมพ์ใบแจกรหัส, ประวัติการใช้เครื่อง |
-| 📱 | **ควบคุมระยะไกล** | OnlineConsole บนมือถือผ่าน Tailscale และกล่องปุ่มหมุน ESP32 ที่ล็อกทั้งห้องได้ในปุ่มเดียว |
-| 🔒 | **ทนต่อการถูกปิด** | Tamper watchdog, ทำงานต่อด้วยกฎล่าสุดเมื่อ Server หาย (fail-secure), สลับไป Tailscale เมื่อ LAN ล่ม, รหัสฉุกเฉิน TOTP |
+| <img src="docs/assets/icons/tile-shield-check.svg" width="32" alt=""> | **ควบคุมโปรแกรม** | ปิดโปรแกรมตามผู้ผลิต (Authenticode publisher) และจำแนกเกม/emulator อัตโนมัติด้วยคะแนนและลายนิ้วมือไฟล์ SHA-256 โดยครูเป็นผู้ตัดสินสุดท้าย |
+| <img src="docs/assets/icons/tile-globe.svg" width="32" alt=""> | **ควบคุมเว็บไซต์** | บล็อกเว็บใน Chrome และ Edge ผ่าน Enterprise Policy, ชุด Allow-list, ป้องกันการเลี่ยง (extension, InPrivate, DevTools) และประวัติเว็บ |
+| <img src="docs/assets/icons/tile-monitor.svg" width="32" alt=""> | **ควบคุมห้องเรียน** | ล็อก/ปลดล็อกจอ, ส่งข้อความ, ปิด/รีสตาร์ทเครื่อง, Live View จอทุกเครื่อง, ควบคุมจอเครื่องเดียวผ่าน VNC |
+| <img src="docs/assets/icons/tile-presentation.svg" width="32" alt=""> | **เครื่องมือสอน** | เปิด URL/โปรแกรมทั้งห้อง, ยกมือ, แจก/เก็บไฟล์, ส่งจอครูพร้อมเครื่องมือวาด |
+| <img src="docs/assets/icons/tile-clipboard-check.svg" width="32" alt=""> | **ระบบสอบ** | คลังโจทย์ (รองรับรูปและสูตร LaTeX), ชุดสอบ, คุมสอบแบบสด, Exam Shell เต็มจอบนเครื่องนักเรียน, ตรวจและส่งออก Excel |
+| <img src="docs/assets/icons/tile-users.svg" width="32" alt=""> | **บัญชีนักเรียน** | ล็อกอินรายบุคคล, นำเข้ารายชื่อจาก CSV, เลื่อนชั้นปี, พิมพ์ใบแจกรหัส, ประวัติการใช้เครื่อง |
+| <img src="docs/assets/icons/tile-smartphone.svg" width="32" alt=""> | **ควบคุมระยะไกล** | OnlineConsole บนมือถือผ่าน Tailscale และกล่องปุ่มหมุน ESP32 ที่ล็อกทั้งห้องได้ในปุ่มเดียว |
+| <img src="docs/assets/icons/tile-lock.svg" width="32" alt=""> | **ทนต่อการถูกปิด** | Tamper watchdog, ทำงานต่อด้วยกฎล่าสุดเมื่อ Server หาย (fail-secure), สลับไป Tailscale เมื่อ LAN ล่ม, รหัสฉุกเฉิน TOTP |
 
-## 📸 ภาพหน้าจอ
+<a id="screenshots"></a>
+## <img src="docs/assets/icons/camera.svg" width="24" height="24" align="top" alt=""> ภาพหน้าจอ
 
 > ภาพหน้าจอกำลังจัดทำ ระหว่างนี้ดูภาพรวมได้จาก[เอกสารสถาปัตยกรรม](docs/01-system-architecture.md)
 
-## 🏗️ สถาปัตยกรรม
+<a id="architecture"></a>
+## <img src="docs/assets/icons/network.svg" width="24" height="24" align="top" alt=""> สถาปัตยกรรม
 
 ```mermaid
 %%{init: {"theme":"base","themeVariables":{"primaryColor":"#FFF4E0","primaryBorderColor":"#D6890F","primaryTextColor":"#1F2430","lineColor":"#8E96A3","clusterBkg":"#F1F2F5","clusterBorder":"#B4BAC5","fontFamily":"Segoe UI, Leelawadee UI, sans-serif"}}}%%
@@ -99,7 +102,8 @@ flowchart LR
 | `OnionProcOparetor.UninstallHelper` | ตัวช่วยถอนการติดตั้งแบบต้องยืนยันตัวตน | ทั้ง 2 MSI |
 | `firmware/RemoteLockKnob` | เฟิร์มแวร์ ESP32 (ปุ่มหมุน + ปุ่ม OK + จอ OLED) | กล่องควบคุม |
 
-## 📚 เอกสาร
+<a id="docs"></a>
+## <img src="docs/assets/icons/book-open.svg" width="24" height="24" align="top" alt=""> เอกสาร
 
 | เอกสาร | Markdown | Word |
 |---|---|---|
@@ -109,7 +113,8 @@ flowchart LR
 
 ไฟล์ Word สร้างจาก Markdown ด้วย [`tools/docs-word`](tools/docs-word) ในธีมเดียวกับโปรแกรม
 
-## 🛠️ เริ่มพัฒนา
+<a id="develop"></a>
+## <img src="docs/assets/icons/terminal.svg" width="24" height="24" align="top" alt=""> เริ่มพัฒนา
 
 **สิ่งที่ต้องมี:** Windows 10/11, .NET 10 SDK, และ [WiX Toolset v5](https://wixtoolset.org/) ถ้าจะสร้างตัวติดตั้ง
 
@@ -164,7 +169,7 @@ dotnet tool install --global wix --version 5.0.2   # ต้องเป็น v5
 
 ตัวติดตั้ง Agent ต้องใช้ไฟล์ติดตั้ง Tailscale ซึ่งไม่ได้แนบไว้ใน repo ดูวิธีเตรียมที่ [`src/OnionProcOparetor.Agent/TailscaleBundle/README.md`](src/OnionProcOparetor.Agent/TailscaleBundle/README.md)
 
-## 📂 โครงสร้าง repo
+## <img src="docs/assets/icons/folder-tree.svg" width="24" height="24" align="top" alt=""> โครงสร้าง repo
 
 ```text
 ├── src/          โค้ดทุกโปรเจกต์ (ดูตารางส่วนประกอบ)
@@ -175,13 +180,13 @@ dotnet tool install --global wix --version 5.0.2   # ต้องเป็น v5
 └── tools/        ตัวสร้างไฟล์ Word จาก Markdown
 ```
 
-## 🤖 การพัฒนาร่วมกับ AI
+## <img src="docs/assets/icons/bot.svg" width="24" height="24" align="top" alt=""> การพัฒนาร่วมกับ AI
 
 โปรเจกต์นี้ไม่ได้เขียนด้วยมือ 100% ผู้พัฒนาเป็นคนกำหนดโจทย์ ออกแบบระบบ ตัดสินใจ และทดสอบกับเครื่องจริงในห้องแล็บ โดยใช้ [Claude Code](https://claude.com/claude-code) ของ Anthropic ช่วยเขียนโค้ด ออกแบบหน้าจอ และร่างเอกสาร
 
 > **English:** This project was not hand-written end to end. The author defined the problem, designed the system, made the decisions and tested on real lab machines, with substantial help from Claude Code (Anthropic) for writing code, UI and documentation.
 
-## ⚖️ License
+## <img src="docs/assets/icons/scale.svg" width="24" height="24" align="top" alt=""> License
 
 โค้ดของโปรเจกต์นี้ใช้ [MIT License](LICENSE) © 2026 snowolffy นำไปใช้ แก้ไข และแจกต่อได้ โดยต้องคงข้อความลิขสิทธิ์ไว้
 
@@ -191,5 +196,6 @@ dotnet tool install --global wix --version 5.0.2   # ต้องเป็น v5
 
 <p align="center">
   <img src="src/OnionProcOparetor.Console/Theme/logo.png" width="40" alt=""><br>
-  <sub>พัฒนาเพื่อใช้ในห้องปฏิบัติการคอมพิวเตอร์ของโรงเรียน · .NET 10 · 2026</sub>
+  <sub>พัฒนาเพื่อใช้ในห้องปฏิบัติการคอมพิวเตอร์ของโรงเรียน · .NET 10 · 2026</sub><br>
+  <sub>ไอคอนจาก <a href="https://lucide.dev">Lucide</a> (<a href="https://lucide.dev/license">ISC License</a>, © Lucide Icons and Contributors)</sub>
 </p>
