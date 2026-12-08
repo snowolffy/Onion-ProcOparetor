@@ -8,7 +8,6 @@
   <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%2F%2011-F5A623?style=flat-square&labelColor=241E1A">
   <img alt="EF Core SQLite" src="https://img.shields.io/badge/EF%20Core-SQLite-F5A623?style=flat-square&labelColor=241E1A">
   <img alt="WiX v5" src="https://img.shields.io/badge/installer-WiX%20v5-F5A623?style=flat-square&labelColor=241E1A">
-  <img alt="in use" src="https://img.shields.io/badge/ใช้งานจริง-40%20เครื่อง-D6890F?style=flat-square&labelColor=241E1A">
   <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-F5A623?style=flat-square&labelColor=241E1A"></a>
 </p>
 
@@ -195,7 +194,5 @@ dotnet tool install --global wix --version 5.0.2   # ต้องเป็น v5
 ---
 
 <p align="center">
-  <img src="src/OnionProcOparetor.Console/Theme/logo.png" width="40" alt=""><br>
-  <sub>พัฒนาเพื่อใช้ในห้องปฏิบัติการคอมพิวเตอร์ของโรงเรียน · .NET 10 · 2026</sub><br>
-  <sub>ไอคอนจาก <a href="https://lucide.dev">Lucide</a> (<a href="https://lucide.dev/license">ISC License</a>, © Lucide Icons and Contributors)</sub>
+  <img src="docs/assets/Footer.gif" alt="Onion ProcOparetor: ระบบควบคุมห้องปฏิบัติการคอมพิวเตอร์ของโรงเรียน" width="100%">
 </p>
