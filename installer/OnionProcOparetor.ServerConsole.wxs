@@ -40,6 +40,8 @@
          comment (ดู OnionProcOparetor.Agent.wxs) -->
     <!-- <WixVariable Id="WixUIBannerBmp" Value="Assets\banner.bmp" /> -->
     <!-- <WixVariable Id="WixUIDialogBmp" Value="Assets\dialog.bmp" /> -->
+    <!-- หน้า License Agreement ของ WixUI_InstallDir: เดิมไม่ได้ตั้ง เลยขึ้นข้อความตัวอย่างของ WiX (2026-12-08 ใส่ MIT + third-party) -->
+    <WixVariable Id="WixUILicenseRtf" Value="Assets\License.rtf" />
 
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Onion ProcOparetor Console" />
     <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />

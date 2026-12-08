@@ -185,7 +185,7 @@ dotnet tool install --global wix --version 5.0.2   # ต้องเป็น v5
 
 โค้ดของโปรเจกต์นี้ใช้ [MIT License](LICENSE) © 2026 snowolffy นำไปใช้ แก้ไข และแจกต่อได้ โดยต้องคงข้อความลิขสิทธิ์ไว้
 
-repo นี้แนบ binary ของ **UltraVNC** ไว้สำหรับดูและควบคุมจอ ส่วนนั้นยังใช้ license ของ UltraVNC เอง (GPL v2) ไม่ได้อยู่ภายใต้ MIT รายละเอียดอยู่ที่ [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
+ส่วนประกอบของบุคคลที่สามที่แนบมาด้วย ได้แก่ **UltraVNC** (GPL v2) และ **noVNC** (MPL 2.0) ยังใช้ license ของตัวเอง ไม่ได้อยู่ภายใต้ MIT ตัวติดตั้งทั้ง 2 ตัวก็แสดงข้อความเดียวกันนี้ในหน้า License Agreement รายละเอียดอยู่ที่ [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)
 
 ---
 

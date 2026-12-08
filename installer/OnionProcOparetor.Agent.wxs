@@ -49,6 +49,8 @@
          feedback จาก field test 2026-08-20) - ไม่ override WixUIBannerBmp/WixUIDialogBmp เลย -->
     <!-- <WixVariable Id="WixUIBannerBmp" Value="Assets\banner.bmp" /> -->
     <!-- <WixVariable Id="WixUIDialogBmp" Value="Assets\dialog.bmp" /> -->
+    <!-- หน้า License Agreement ของ WixUI_InstallDir: เดิมไม่ได้ตั้ง เลยขึ้นข้อความตัวอย่างของ WiX (2026-12-08 ใส่ MIT + third-party) -->
+    <WixVariable Id="WixUILicenseRtf" Value="Assets\License.rtf" />
 
     <!-- ==================== Properties (wizard answers) ====================
          ServerConnDlg collects SERVERIP/SERVERPORT as two separate fields (IP or hostname +
