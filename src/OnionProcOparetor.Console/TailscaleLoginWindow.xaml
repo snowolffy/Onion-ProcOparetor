@@ -1,0 +1,24 @@
+﻿<Window x:Class="OnionProcOparetor.Console.TailscaleLoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI"
+        xmlns:appctl="clr-namespace:OnionProcOparetor.Console.Controls"
+        Title="Tailscale Login"
+        SizeToContent="WidthAndHeight"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Icon="/Theme/icon.ico"
+        Style="{StaticResource AppDialogWindow}">
+    <!-- P2-C1: ใช้ DialogShell (เล็ก 440) -->
+    <controls:DialogShell x:Name="Shell" Width="440" Title="ล็อกอิน Tailscale">
+        <StackPanel>
+            <TextBlock Text="AUTH KEY (จาก Tailscale admin console)" Style="{StaticResource Label}" Margin="0,0,0,6"/>
+            <TextBox x:Name="AuthKeyInputBox" Style="{StaticResource RoundedTextBox}"/>
+            <TextBlock x:Name="StatusText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+        </StackPanel>
+        <controls:DialogShell.Buttons>
+            <Button Content="ยกเลิก" controls:DialogShell.Role="Secondary" Click="CancelButton_Click"/>
+            <Button Content="ล็อกอิน" controls:DialogShell.Role="Primary" Click="LoginButton_Click"/>
+        </controls:DialogShell.Buttons>
+    </controls:DialogShell>
+</Window>

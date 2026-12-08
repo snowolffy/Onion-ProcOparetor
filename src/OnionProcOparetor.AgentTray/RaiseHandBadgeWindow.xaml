@@ -1,0 +1,29 @@
+<Window x:Class="OnionProcOparetor.AgentTray.RaiseHandBadgeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ยกมืออยู่"
+        SizeToContent="WidthAndHeight"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Style="{StaticResource AppWindowStyle}">
+    <!-- ป้ายมุมขวาล่าง "ยกมืออยู่ · คิวที่ N [ยกเลิก]" (WP4-2, 2026-11-01) - ตาม wireframe
+         docs/wireframes/tc-raisehand.dc.html ขั้น 2 ("รอครู: ป้ายเล็กมุมขวาล่าง · ครูกด 'ไปช่วยแล้ว' →
+         ป้ายหายเอง")
+
+         ปิดเองอัตโนมัติตอนครูกด "ไปช่วยแล้ว"/ล้างคิวจาก Console (แก้ตาม feedback ก่อน merge, 2026-11-01)
+         ผ่านการ poll Agent /status ทุก 5 วิ ไม่ใช่ช่องทาง push ใหม่ (ดู RaiseHandBadgeWindow.xaml.cs
+         RefreshFromAgentStatusAsync + RaiseHandQueue.GetStatusForClient ฝั่ง Server) -->
+    <!-- P2-T2: ใช้ token เตือนของธีมแทนสีส้มตายตัว + เลิก AllowsTransparency/เงา (หน้าต่างซ่อนจากการจับภาพห้ามใช้) -->
+    <Border Style="{StaticResource SessionCardBorderWarn}" Padding="12,8">
+        <StackPanel Orientation="Horizontal">
+            <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                <TextBlock Text="ยกมืออยู่" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource Brush.Status.WarningText}"/>
+                <TextBlock x:Name="InfoText" Text="" FontSize="14" Foreground="{DynamicResource Brush.Status.WarningText}"/>
+            </StackPanel>
+            <Button x:Name="CancelRaiseHandButton" Content="ยกเลิก" Height="32" Padding="14,0" Click="CancelRaiseHandButton_Click"/>
+        </StackPanel>
+    </Border>
+</Window>

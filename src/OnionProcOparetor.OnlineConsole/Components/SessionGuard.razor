@@ -1,0 +1,21 @@
+@* M0-2 (2026-11-10): ดัก "เซสชันหมดอายุ" - เมื่อ Server ตอบ 401 (ApiClient.SessionExpired) พาไปหน้าเต็ม /session-expired
+   (ข้อความเดียวกับ dialog ของ Console บนเครื่อง แต่เต็มจอเพราะใช้บนมือถือ) พร้อม returnUrl เพื่อกลับหน้าเดิมหลังล็อกอินใหม่
+   ต้อง mount เป็น interactive island (ดู MainLayout) เพื่ออยู่ใน circuit/scope เดียวกับ ApiClient ของหน้า *@
+@implements IDisposable
+@inject ApiClient Api
+@inject NavigationManager Navigation
+
+@code {
+    protected override void OnInitialized() => Api.SessionExpired += OnSessionExpired;
+
+    private void OnSessionExpired()
+    {
+        _ = InvokeAsync(() =>
+        {
+            var returnUrl = Uri.EscapeDataString(Navigation.ToBaseRelativePath(Navigation.Uri) is { } rel ? "/" + rel : "/");
+            Navigation.NavigateTo($"/session-expired?returnUrl={returnUrl}", forceLoad: true);
+        });
+    }
+
+    public void Dispose() => Api.SessionExpired -= OnSessionExpired;
+}

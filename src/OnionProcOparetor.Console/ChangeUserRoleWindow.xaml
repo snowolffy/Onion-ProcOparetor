@@ -1,0 +1,39 @@
+﻿<UserControl x:Class="OnionProcOparetor.Console.ChangeUserRoleWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI">
+    <!-- WP4b: แก้ Role/ขอบเขต/วันหมดอายุ - Server เป็นคนกันบัญชี built-in และ Admin คนสุดท้าย
+         (ดู UserEndpoints.cs) หน้านี้แค่ส่งค่าไปแล้วโชว์ error ที่ส่งกลับมา · P2-C1: ใช้ DialogShell -->
+    <controls:DialogShell x:Name="Shell" ShowFrame="True" Width="460">
+        <StackPanel>
+            <TextBlock Text="Role" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+            <TextBlock Text="Admin ทำได้ทุกอย่าง · Teacher คุมห้อง/ดูจอ/โหมดสอบ แต่แก้ผู้ใช้ กฎถาวร ห้อง และตั้งค่าระบบไม่ได้ · ผู้คุมสอบเข้าได้เฉพาะหน้าคุมสอบ"
+                       Style="{StaticResource Caption}" Margin="0,0,0,8" TextWrapping="Wrap"/>
+            <ComboBox x:Name="RoleCombo" Height="35" SelectionChanged="RoleCombo_SelectionChanged">
+                <ComboBoxItem Content="Admin" Tag="0"/>
+                <ComboBoxItem Content="Teacher" Tag="1"/>
+                <ComboBoxItem Content="ผู้คุมสอบ" Tag="2"/>
+            </ComboBox>
+            <ComboBox x:Name="ScopeCombo" Height="35" Margin="0,8,0,0" ToolTip="ผู้คุมสอบเห็นรอบไหน">
+                <ComboBoxItem Content="เห็นเฉพาะรอบที่มอบหมาย" Tag="0"/>
+                <ComboBoxItem Content="เห็นทุกรอบที่กำลังสอบ" Tag="1"/>
+            </ComboBox>
+            <Grid Margin="0,12,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <CheckBox x:Name="ExpiryCheck" Grid.Column="0" Content="หมดอายุ" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <TextBox x:Name="ExpiryBox" Grid.Column="1" Height="35" Style="{StaticResource PlaceholderTextBox}" Tag="yyyy-MM-dd HH:mm"
+                         ToolTip="วันเวลาหมดอายุ (เวลาท้องถิ่น) รูปแบบ yyyy-MM-dd HH:mm"
+                         IsEnabled="{Binding ElementName=ExpiryCheck, Path=IsChecked}"/>
+            </Grid>
+            <TextBlock x:Name="StatusText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+        </StackPanel>
+        <controls:DialogShell.Buttons>
+            <Button Content="ยกเลิก" controls:DialogShell.Role="Secondary" Click="CancelButton_Click"/>
+            <Button Content="บันทึก" controls:DialogShell.Role="Primary"
+                    Click="SaveButton_Click" controls:DialogHost.IsDefaultButton="True"/>
+        </controls:DialogShell.Buttons>
+    </controls:DialogShell>
+</UserControl>

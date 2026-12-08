@@ -1,0 +1,58 @@
+@* M0-3 (2026-11-10): menu built from the module list + the signed-in role (Services/NavCatalog.cs) instead of a
+   hard-coded list. A page whose module is off, or that this role may not see, is simply not rendered; a group with
+   no visible page disappears with it. Group order matches the WPF Console sidebar.
+
+   Collapsible groups: the group header is a <button data-nav-group-toggle>; the click is handled by the delegated
+   listener in wwwroot/js/app.js (this component is rendered inside the statically-rendered layout, so a C# @@onclick
+   here could never fire - see the long comment at the top of MainLayout.razor). The collapsed set is saved per
+   account on the Server through POST /ui/nav-groups. A group that holds the page you are on is always open.
+
+   No drawer-closing handler here - closing on navigation is done by the delegated listener in app.js. *@
+@inject NavStateService NavService
+@inject NavigationManager Navigation
+
+<nav class="sidebar-nav">
+    @if (_state is not null)
+    {
+        @foreach (var group in NavCatalog.Groups)
+        {
+            var pages = _state.VisiblePages.Where(p => p.Group == group.Id).ToList();
+            if (pages.Count == 0) { continue; }
+
+            var hasActive = pages.Any(p => NavCatalog.Matches(p, _path));
+            var preferCollapsed = _state.CollapsedGroups.Contains(group.Id);
+            var collapsed = preferCollapsed && !hasActive;
+
+            <div class="sidebar-group @(collapsed ? "is-collapsed" : "")" data-nav-group="@group.Id"
+                 data-collapsed-pref="@(preferCollapsed ? "1" : "0")" data-has-active="@(hasActive ? "1" : "0")">
+                <button type="button" class="sidebar-section sidebar-group-toggle" data-nav-group-toggle
+                        aria-expanded="@(collapsed ? "false" : "true")">
+                    <span class="sidebar-group-arrow" aria-hidden="true"></span>
+                    <span>@group.Title</span>
+                </button>
+                <div class="sidebar-group-items">
+                    @foreach (var item in pages)
+                    {
+                        <NavLink class="sidebar-link" href="@item.Href" Match="@(item.Href.Length == 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+                            <Icon Name="@item.Icon" /> <span>@item.Label</span>
+                        </NavLink>
+                    }
+                </div>
+            </div>
+        }
+    }
+</nav>
+
+@code {
+    [CascadingParameter] private Task<AuthenticationState>? AuthStateTask { get; set; }
+
+    private NavState? _state;
+    private string _path = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _path = new Uri(Navigation.Uri).AbsolutePath;
+        var user = AuthStateTask is null ? null : (await AuthStateTask).User;
+        _state = await NavService.GetAsync(user);
+    }
+}

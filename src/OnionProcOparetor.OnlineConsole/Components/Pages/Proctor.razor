@@ -1,0 +1,416 @@
+@* M1-5 (2026-11-11): the real proctor page (wireframe m0-oc-proctor, phone first). Round list -> one round: countdown, 4 stat
+   tiles, seat grid, action bar (extend / message / raise hand / end), tap a seat for per-machine extend / move / remove,
+   and the latest events. Live data = polling GET /api/exam/rounds/{id}/live every 4 s (SignalR is optional per the WP);
+   the countdown ticks every second from the Server clock offset. Which rounds a Proctor sees is the Server's call
+   (ProctorScope); a round that vanishes (404) just sends the user back to the list. *@
+@page "/proctor"
+@rendermode InteractiveServer
+@inherits AuthenticatedPageBase
+@implements IAsyncDisposable
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+
+<PageTitle>คุมสอบ - OnionProcOparetor Online Console</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h2 class="heading2" style="margin:0">คุมสอบ</h2>
+        <div class="page-subtitle">
+            @if (_live is not null)
+            {
+                @(_live.Round.DisplayTitle)@(" · ")@StateLabel(_live.Round)
+                @if (_live.Round.IsRunning)
+                {
+                    <text> · เหลือ <strong class="exam-clock">@Countdown()</strong></text>
+                }
+            }
+            else
+            {
+                <text>รอบสอบที่คุณดูแลอยู่</text>
+            }
+        </div>
+    </div>
+    <span class="spacer"></span>
+    @if (_live is not null)
+    {
+        <button class="btn btn-secondary" @onclick="BackToList"><Icon Name="chevron-left" Size="15" /> รอบสอบ</button>
+    }
+    else
+    {
+        <button class="btn btn-secondary @(_busy ? "is-busy" : "")" @onclick="() => LoadRoundsAsync()"><Icon Name="refresh-cw" Size="15" /> รีเฟรช</button>
+    }
+</div>
+
+@if (_loading)
+{
+    @for (var i = 0; i < 3; i++) { <div class="skeleton skeleton-card"></div> }
+}
+else if (_listError is not null)
+{
+    <div class="card"><EmptyState IconName="alert-triangle" Title="@_listError" Detail="@_listDetail" /></div>
+}
+else if (_live is null)
+{
+    @* ---------------- round list ---------------- *@
+    @if (_rounds.Count == 0)
+    {
+        <div class="card">
+            <EmptyState IconName="check-circle" Title="ยังไม่มีรอบสอบให้คุม"
+                        Detail="เมื่อครูเปิดรอบสอบและกำหนดให้คุณเป็นผู้คุมสอบ (หรือบัญชีคุณเห็นรอบที่เปิดอยู่ทั้งหมด) รอบจะขึ้นที่นี่" />
+        </div>
+    }
+    else
+    {
+        <div class="card-list">
+            @foreach (var r in _rounds)
+            {
+                <button type="button" class="data-card exam-round-card" @key="r.Id" @onclick="() => OpenRoundAsync(r.Id)">
+                    <div class="data-card-head">
+                        <div style="flex:1; min-width:0">
+                            <div class="data-card-title">@r.DisplayTitle</div>
+                            <div class="data-card-sub">@(r.SetTitle) · @r.DurationMinutes นาที · ผู้สอบ @r.AttemptCount คน</div>
+                        </div>
+                        <span class="badge @StateBadge(r)">@StateLabel(r)</span>
+                    </div>
+                </button>
+            }
+        </div>
+    }
+}
+else
+{
+    @* ---------------- one round ---------------- *@
+    var c = Counts();
+    <div class="exam-stats">
+        <div class="exam-stat"><strong>@c.Working</strong>กำลังทำ</div>
+        <div class="exam-stat exam-stat-done"><strong>@c.Done</strong>ส่งแล้ว</div>
+        <div class="exam-stat exam-stat-warn"><strong>@c.Warn</strong>ต้องดู</div>
+        <div class="exam-stat exam-stat-off"><strong>@c.Lost</strong>หลุด</div>
+    </div>
+
+    <div class="exam-seats" role="list">
+        @foreach (var m in _live.Clients)
+        {
+            var st = StatusOf(m);
+            <button type="button" role="listitem" class="exam-seat @st.Css" aria-label="@m.MachineName @st.Label" @onclick="() => _picked = m.ClientGuid">
+                @ShortName(m.MachineName)<span>@st.Label</span>
+            </button>
+        }
+        @if (_live.Clients.Count == 0)
+        {
+            <div class="caption" style="grid-column:1/-1">ยังไม่มีเครื่องในรอบนี้</div>
+        }
+    </div>
+
+    @if (_live.Round.IsEnded)
+    {
+        <div class="caption" style="margin:.2rem 0 .8rem">รอบนี้จบแล้ว (@(_live.Round.EndReason))</div>
+    }
+
+    <div class="card" style="margin-top:1rem">
+        <h3 class="heading2" style="font-size:15px">เหตุการณ์ล่าสุด</h3>
+        @if (_events.Count == 0)
+        {
+            <div class="caption">ยังไม่มีเหตุการณ์</div>
+        }
+        else
+        {
+            <ul class="exam-events">
+                @foreach (var e in _events.Take(15))
+                {
+                    <li class="@(IsWarnEvent(e.Type) ? "exam-ev-warn" : "")">
+                        <span class="exam-ev-time">@ThaiTime.FormatWithSeconds(e.At)</span>
+                        <span>@(string.IsNullOrEmpty(e.MachineName) ? "" : e.MachineName + " · ")@EventLabel(e)</span>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+
+    @if (!_live.Round.IsEnded)
+    {
+        <div class="exam-actionbar">
+            @if (_live.Round.IsLobby)
+            {
+                <button class="btn btn-primary" disabled="@_busy" @onclick="StartRoundAsync"><Icon Name="check-circle" Size="15" /> เริ่มสอบ</button>
+            }
+            else
+            {
+                <button class="btn btn-secondary" disabled="@_busy" @onclick="() => _extendOpen = true"><Icon Name="clock" Size="15" /> ต่อเวลา</button>
+            }
+            <button class="btn btn-secondary" disabled="@_busy" @onclick="() => _messageOpen = true"><Icon Name="send" Size="15" /> ส่งข้อความ</button>
+            <button class="btn btn-secondary" @onclick='() => Navigation.NavigateTo("/raise-hand")'><Icon Name="alert-triangle" Size="15" /> ยกมือ</button>
+            <button class="btn btn-danger" disabled="@_busy" @onclick="() => _confirmEnd = true"><Icon Name="x" Size="15" /> จบรอบสอบ</button>
+        </div>
+    }
+}
+
+@if (_extendOpen && _live is not null)
+{
+    <ExamExtendModal Title="ต่อเวลาทั้งรอบ" OnClose="() => _extendOpen = false" OnConfirm="m => ExtendAsync(m, null)" />
+}
+
+@if (_picked is not null && _live?.Clients.FirstOrDefault(x => x.ClientGuid == _picked) is { } pm)
+{
+    <ExamMachineModal Machine="pm" Round="_live!.Round" Status="StatusOf(pm)" AllClients="_allClients" InRoundGuids="_live.Clients.Select(x => x.ClientGuid).Concat(_busyElsewhere).ToHashSet()"
+                      OnClose="() => _picked = null"
+                      OnExtend="m => ExtendAsync(m, pm.ClientGuid)"
+                      OnMove="to => MoveAsync(pm.ClientGuid, to)"
+                      OnRemove="() => RemoveAsync(pm.ClientGuid)" />
+}
+
+@if (_messageOpen && _live is not null)
+{
+    <ExamMessageModal Count="_live.Clients.Count(x => !x.Removed)" OnClose="() => _messageOpen = false" OnSend="SendMessageAsync" />
+}
+
+@if (_confirmEnd && _live is not null)
+{
+    <ConfirmDialog Title="จบรอบสอบ?"
+                   Message="@($"ผู้สอบที่ยังทำไม่เสร็จทุกคนจะถูกส่งข้อสอบทันที และเครื่องทุกเครื่องในรอบ \"{_live.Round.DisplayTitle}\" จะถูกปล่อย ทำย้อนกลับไม่ได้")"
+                   ConfirmText="จบรอบสอบ" Danger="true"
+                   OnCancel="() => _confirmEnd = false" OnConfirm="EndRoundAsync" />
+}
+
+@code {
+    private static readonly HashSet<string> WarnTypes = new(StringComparer.OrdinalIgnoreCase)
+        { "ForbiddenProcess", "ForbiddenWeb", "ShellClosed", "FocusLost", "Rebooted", "ClientLost" };
+
+    private List<ExamRoundDto> _rounds = new();
+    private ExamLiveDto? _live;
+    private List<ExamEventDto> _events = new();
+    private List<ClientMachineDto> _allClients = new();
+    private List<string> _busyElsewhere = new();
+    private bool _loading = true;
+    private bool _busy;
+    private string? _listError, _listDetail;
+    private string? _picked;
+    private bool _extendOpen, _messageOpen, _confirmEnd;
+
+    // server clock offset so the countdown does not depend on the phone's clock
+    private TimeSpan _clockOffset = TimeSpan.Zero;
+    private readonly CancellationTokenSource _cts = new();
+    private int _tick;
+    private bool _polling;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadRoundsAsync();
+        _loading = false;
+        // one open round (the common case: a proctor is assigned to one) = go straight in
+        var active = _rounds.Where(r => !r.IsEnded).ToList();
+        if (active.Count == 1) await OpenRoundAsync(active[0].Id);
+        _ = TickLoopAsync();
+    }
+
+    private async Task TickLoopAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(_cts.Token))
+            {
+                _tick++;
+                if (_live is not null && _tick % 4 == 0 && !_polling) await RefreshLiveAsync();
+                else if (_live is null && _tick % 10 == 0 && !_polling && !_loading) await LoadRoundsAsync(quiet: true);
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task LoadRoundsAsync(bool quiet = false)
+    {
+        _polling = true;
+        if (!quiet) _busy = true;
+        var res = await Api.GetExamRoundsAsync();
+        _polling = false;
+        _busy = false;
+        if (res.Ok)
+        {
+            _listError = null;
+            // running/lobby first, then newest ended
+            _rounds = res.Value!.OrderBy(r => r.IsEnded ? 1 : 0).ThenByDescending(r => r.Id).ToList();
+        }
+        else if (!quiet)
+        {
+            (_listError, _listDetail) = res.Status switch
+            {
+                503 => ("โมดูลสอบปิดอยู่", "เปิดโมดูลสอบในหน้า โมดูล (Admin) ก่อนจึงเห็นรอบสอบ · สั่งจบรอบที่ค้างอยู่ได้เสมอผ่านลิงก์ของรอบนั้น"),
+                403 => ("บัญชีนี้ไม่มีสิทธิ์ดูรอบสอบ", res.Message),
+                _ => ("โหลดรอบสอบไม่สำเร็จ", res.Message)
+            };
+        }
+    }
+
+    private async Task OpenRoundAsync(int id)
+    {
+        _picked = null;
+        var res = await Api.GetExamLiveAsync(id);
+        if (!res.Ok)
+        {
+            Toasts.Error(res.NotFound ? "ไม่พบรอบสอบนี้" : "เปิดรอบสอบไม่สำเร็จ", res.NotFound ? "รอบนี้อาจจบไปแล้วหรือไม่ได้อยู่ในสิทธิ์ของคุณ" : res.Message);
+            await LoadRoundsAsync();
+            return;
+        }
+        ApplyLive(res.Value!);
+        _events = (await Api.GetExamEventsAsync(id)).Value ?? new();
+        try { _allClients = await Api.GetClientsAsync(); } catch { _allClients = new(); }
+        // M1-8: machines in another unfinished round are not offered as move targets
+        _busyElsewhere = (await Api.GetExamBusyClientsAsync(id)).Value?.Select(b => b.ClientGuid).ToList() ?? new();
+    }
+
+    private async Task RefreshLiveAsync()
+    {
+        if (_live is null) return;
+        _polling = true;
+        var id = _live.Round.Id;
+        var res = await Api.GetExamLiveAsync(id);
+        if (res.Ok)
+        {
+            ApplyLive(res.Value!);
+            var ev = await Api.GetExamEventsAsync(id);
+            if (ev.Ok) _events = ev.Value!;
+        }
+        else if (res.NotFound || res.Forbidden)
+        {
+            _live = null;
+            Toasts.Error("รอบสอบนี้ไม่อยู่ในสิทธิ์ของคุณแล้ว", res.Message);
+            _polling = false;
+            await LoadRoundsAsync(quiet: true);
+        }
+        _polling = false;
+    }
+
+    private void ApplyLive(ExamLiveDto live)
+    {
+        _live = live;
+        _clockOffset = Utc(live.ServerNowUtc) - DateTime.UtcNow;
+    }
+
+    private void BackToList()
+    {
+        _live = null;
+        _picked = null;
+        _ = LoadRoundsAsync(quiet: true);
+    }
+
+    // ---- actions ----
+    private async Task RunAsync(Func<Task<ExamResult<bool>>> call, string okText)
+    {
+        _busy = true;
+        var res = await call();
+        _busy = false;
+        if (res.Ok)
+        {
+            Toasts.Success(okText);
+            await RefreshLiveAsync();
+        }
+        else
+        {
+            Toasts.Error("ทำรายการไม่สำเร็จ", res.Message);
+        }
+    }
+
+    private Task StartRoundAsync() => RunAsync(() => Api.StartExamRoundAsync(_live!.Round.Id), "เริ่มสอบแล้ว");
+
+    private async Task ExtendAsync(int minutes, string? guid)
+    {
+        _extendOpen = false;
+        _picked = null;
+        await RunAsync(() => Api.ExtendExamRoundAsync(_live!.Round.Id, minutes, guid), guid is null ? $"ต่อเวลาทั้งรอบ +{minutes} นาที" : $"ต่อเวลาเครื่องนี้ +{minutes} นาที");
+    }
+
+    private async Task MoveAsync(string from, string to)
+    {
+        _picked = null;
+        await RunAsync(() => Api.MoveExamClientAsync(_live!.Round.Id, from, to), "ย้ายเครื่องแล้ว");
+    }
+
+    private async Task RemoveAsync(string guid)
+    {
+        _picked = null;
+        await RunAsync(() => Api.RemoveExamClientAsync(_live!.Round.Id, guid), "เอาเครื่องออกจากรอบแล้ว");
+    }
+
+    private async Task EndRoundAsync()
+    {
+        _confirmEnd = false;
+        await RunAsync(() => Api.EndExamRoundAsync(_live!.Round.Id), "จบรอบสอบแล้ว");
+    }
+
+    private async Task SendMessageAsync((string? Title, string Text) msg)
+    {
+        _messageOpen = false;
+        if (_live is null) return;
+        _busy = true;
+        var targets = _live.Clients.Where(x => !x.Removed && x.Online).ToList();
+        var ok = 0;
+        foreach (var t in targets)
+        {
+            if (await Api.SendCommandAsync(t.ClientGuid, "BroadcastMessage", new { title = msg.Title, message = msg.Text })) ok++;
+        }
+        _busy = false;
+        if (ok == targets.Count && ok > 0) Toasts.Success($"ส่งข้อความถึง {ok} เครื่องแล้ว");
+        else Toasts.Error("ส่งข้อความไม่ครบ", $"สำเร็จ {ok} จาก {targets.Count} เครื่องที่ออนไลน์");
+    }
+
+    // ---- presentation ----
+    private ExamSeatStatus StatusOf(ExamLiveClientDto m)
+    {
+        if (m.Removed) return new("ออกแล้ว", "s-off", "off");
+        var a = m.Attempt;
+        if (a is not null && a.State != "InProgress") return new("ส่งแล้ว", "s-done", "done");
+        if (!m.Online) return new("หลุด", "s-off", "lost");
+        if (a is null) return new(_live!.Round.IsLobby ? "รอ" : "ยังไม่เข้า", "", "idle");
+        var recent = m.LastEvent is { } e && WarnTypes.Contains(e.Type)
+            && (Utc(_live!.ServerNowUtc) - Utc(e.At)) < TimeSpan.FromMinutes(5);
+        return recent ? new("ต้องดู", "s-warn", "warn") : new("ทำอยู่", "", "work");
+    }
+
+    private (int Working, int Done, int Warn, int Lost) Counts()
+    {
+        var kinds = _live!.Clients.Select(m => StatusOf(m).Kind).ToList();
+        return (kinds.Count(k => k == "work"), kinds.Count(k => k == "done"), kinds.Count(k => k == "warn"), kinds.Count(k => k == "lost"));
+    }
+
+    /// <summary>The Server writes UTC but some fields come back without a "Z" (Kind=Unspecified) - ToUniversalTime() would then wrongly shift by the local offset</summary>
+    private static DateTime Utc(DateTime d) => d.Kind == DateTimeKind.Unspecified ? DateTime.SpecifyKind(d, DateTimeKind.Utc) : d.ToUniversalTime();
+
+    private static string ShortName(string name) => name.Length > 7 ? name[^7..] : name;
+
+    private string Countdown()
+    {
+        var end = _live?.Round.EndsAt;
+        if (end is null) return "--:--";
+        var left = Utc(end.Value) - (DateTime.UtcNow + _clockOffset);
+        if (left < TimeSpan.Zero) return "หมดเวลา";
+        return left.TotalHours >= 1 ? $"{(int)left.TotalHours}:{left.Minutes:00}:{left.Seconds:00}" : $"{left.Minutes:00}:{left.Seconds:00}";
+    }
+
+    private static string StateLabel(ExamRoundDto r) => r.State switch { "Lobby" => "รอเริ่ม", "Running" => "กำลังสอบ", _ => "จบแล้ว" };
+    private static string StateBadge(ExamRoundDto r) => r.State switch { "Lobby" => "badge-accent", "Running" => "badge-online", _ => "badge-offline" };
+    private static bool IsWarnEvent(string type) => WarnTypes.Contains(type);
+
+    private static string EventLabel(ExamEventDto e)
+    {
+        var label = e.Type switch
+        {
+            "RoundStarted" => "เริ่มสอบ", "RoundEnded" => "จบรอบ", "TimeUp" => "หมดเวลา", "Identified" => "ระบุตัวผู้สอบ",
+            "Resumed" => "ทำต่อ", "Submitted" => "ส่งข้อสอบ", "TimedOut" => "หมดเวลา (ระบบส่งให้)", "ClientLost" => "เครื่องหลุด",
+            "ClientBack" => "เครื่องกลับมา", "Rebooted" => "เครื่องรีบูต", "ForbiddenProcess" => "เปิดโปรแกรมต้องห้าม",
+            "ForbiddenWeb" => "เปิดเว็บต้องห้าม", "Extended" => "ต่อเวลา", "Moved" => "ย้ายเครื่อง", "ClientRemoved" => "เอาออกจากรอบ",
+            "ShellClosed" => "ปิดโปรแกรมสอบ", "ShellRestarted" => "เปิดโปรแกรมสอบใหม่", "FocusLost" => "ออกจากหน้าสอบ",
+            _ => e.Type
+        };
+        return string.IsNullOrWhiteSpace(e.Detail) ? label : $"{label} · {e.Detail}";
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        _cts.Cancel();
+        _cts.Dispose();
+        return ValueTask.CompletedTask;
+    }
+}

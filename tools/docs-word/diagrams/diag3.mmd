@@ -1,0 +1,9 @@
+erDiagram
+    QuestionBank ||--o{ Question : มี
+    ExamSet ||--o{ ExamSetSource : ดึงโจทย์จาก
+    ExamSetSource }o--|| QuestionBank : อ้าง
+    ExamSet ||--o{ ExamRound : ใช้ใน
+    ExamRound ||--o{ ExamRoundClient : เครื่องในรอบ
+    ExamRound ||--o{ ExamAttempt : การทำข้อสอบ
+    ExamAttempt ||--o{ ExamAnswer : คำตอบรายข้อ
+    ExamRound ||--o{ ExamEvent : เหตุการณ์

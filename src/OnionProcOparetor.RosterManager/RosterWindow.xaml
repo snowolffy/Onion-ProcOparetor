@@ -1,0 +1,525 @@
+<Window x:Class="OnionProcOparetor.RosterManager.RosterWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:OnionProcOparetor.RosterManager.Controls"
+        xmlns:ui="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI"
+        Title="Roster Manager · Onion ProcOparetor"
+        Width="1280" Height="800"
+        WindowStartupLocation="CenterScreen"
+        MinWidth="1080" MinHeight="680"
+        Icon="/Theme/icon.ico"
+        Style="{StaticResource AppDialogWindow}"
+        PreviewKeyDown="Window_PreviewKeyDown"
+        Closed="RosterWindow_Closed">
+    <!-- P2-R2a (2026-11-14): Roster Manager v2 ตาม docs/wireframes/r1-main … r8-add, r14-dialogs, r15-dark
+         แถบซ้ายสีเข้มแบบ Console (ต้องดูแล + ห้องเรียน) · กลางคือตาราง · แผงขวา (SplitPane) โผล่เมื่อเลือกคนเดียว
+         สีเน้นเป็นฟ้าของ Roster (Theme/Accent.*.xaml) ไม่ใช้ส้ม -->
+    <Window.Resources>
+        <!-- แถวในแถบซ้าย: หัวชั้น/หัวหมวดเป็นป้ายเฉยๆ (กดไม่ได้ ไม่พับ) -->
+        <Style x:Key="SideRowStyle" TargetType="ListBoxItem">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Sidebar.Text}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ListBoxItem">
+                        <Grid>
+                            <Border x:Name="Bd" CornerRadius="8" Margin="0,1" Background="Transparent">
+                                <ContentPresenter/>
+                            </Border>
+                            <Border x:Name="ActiveBar" Width="3" Height="18" CornerRadius="2" Margin="-6,0,0,0"
+                                    HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed"
+                                    Background="{DynamicResource Brush.Accent.Default}"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Sidebar.BackgroundRaised}"/>
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Sidebar.ActiveBackground}"/>
+                                <Setter TargetName="ActiveBar" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsHeader}" Value="True">
+                    <Setter Property="Focusable" Value="False"/>
+                    <Setter Property="IsHitTestVisible" Value="False"/>
+                    <Setter Property="Cursor" Value="Arrow"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <DataTemplate x:Key="SideRowTemplate">
+            <Grid>
+                <TextBlock x:Name="HeaderText" Text="{Binding Label}" Visibility="Collapsed"
+                           FontSize="11" FontWeight="SemiBold" Margin="10,12,0,3"
+                           Foreground="{DynamicResource Brush.Sidebar.TextSecondary}"/>
+                <Grid x:Name="RowGrid" Height="32" Margin="{Binding Pad}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" FontSize="13" FontWeight="Medium"
+                               TextTrimming="CharacterEllipsis" Margin="10,0,0,0"/>
+                    <Border x:Name="Pill" Grid.Column="1" CornerRadius="9" Padding="7,0" MinWidth="22" Height="18"
+                            VerticalAlignment="Center" Margin="6,0,10,0" Background="Transparent">
+                        <TextBlock x:Name="CountText" Text="{Binding Count}" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource Brush.Sidebar.TextSecondary}"/>
+                    </Border>
+                </Grid>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding IsHeader}" Value="True">
+                    <Setter TargetName="HeaderText" Property="Visibility" Value="Visible"/>
+                    <Setter TargetName="RowGrid" Property="Visibility" Value="Collapsed"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Badge}" Value="Red">
+                    <Setter TargetName="Pill" Property="Background" Value="#B42318"/>
+                    <Setter TargetName="CountText" Property="Foreground" Value="White"/>
+                    <Setter TargetName="CountText" Property="FontWeight" Value="Bold"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Badge}" Value="Amber">
+                    <Setter TargetName="Pill" Property="Background" Value="#B45309"/>
+                    <Setter TargetName="CountText" Property="Foreground" Value="White"/>
+                    <Setter TargetName="CountText" Property="FontWeight" Value="Bold"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+
+        <!-- ชิปสถานะ (ปุ่มเลือกได้ทีละอัน) -->
+        <Style x:Key="ChipStyle" TargetType="RadioButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Bd" CornerRadius="14" Height="28" Padding="11,0" BorderThickness="1"
+                                Background="{DynamicResource Brush.Background.Card}"
+                                BorderBrush="{DynamicResource Brush.Border.Strong}">
+                            <ContentPresenter VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent.Default}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Accent.Default}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent.Default}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Accent.OnAccent}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ปุ่มบนแถบ bulk สีเข้ม -->
+        <Style x:Key="BulkButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Sidebar.Text}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="6" Height="30" Padding="12,0" BorderThickness="1"
+                                Background="{DynamicResource Brush.Sidebar.BackgroundRaised}"
+                                BorderBrush="{DynamicResource Brush.Sidebar.Border}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent.Light}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="BulkDangerButton" TargetType="Button" BasedOn="{StaticResource BulkButton}">
+            <Setter Property="Foreground" Value="#FFB4AB"/>
+        </Style>
+
+        <!-- ปุ่มลัดท้ายแถว (โผล่ตอนชี้เมาส์) -->
+        <Style x:Key="QuickButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="4,0,0,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="6" Height="26" Padding="9,0" BorderThickness="1"
+                                Background="{DynamicResource Brush.Background.Card}"
+                                BorderBrush="{DynamicResource Brush.Border.Strong}">
+                            <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent.Default}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Badge.Accent.Background}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- ปุ่มท้ายแถบซ้าย (ธีม/ออกจากระบบ): ไอคอนมาจาก Tag · เขียนเองแทน SidebarActionButton เพราะ binding Nav.Icon
+             ของสไตล์นั้นไม่ส่งชื่อไอคอนมาให้ในหน้านี้ (ไอคอนว่าง) -->
+        <Style x:Key="FooterButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Sidebar.TextSecondary}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Height" Value="38"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Row" CornerRadius="8" Margin="0,1" Background="Transparent">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0">
+                                <ui:IconPresenter Icon="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" IconSize="18"
+                                                  Foreground="{TemplateBinding Foreground}"/>
+                                <ContentPresenter Margin="12,0,0,0" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource Brush.Sidebar.BackgroundRaised}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource Brush.Sidebar.Text}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="CellText" TargetType="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+        </Style>
+
+        <Style x:Key="PanelKey" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style x:Key="PanelValue" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="232"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- ==================== แถบซ้ายสีเข้ม ==================== -->
+        <Border Grid.Column="0" Background="{DynamicResource Brush.Sidebar.Background}"
+                BorderBrush="{DynamicResource Brush.Sidebar.Border}" BorderThickness="0,0,1,0">
+            <DockPanel Margin="10,14,10,10">
+                <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="6,0,0,10">
+                    <Image Source="{StaticResource Logo.RosterApp}" Width="30" Height="30" Stretch="Uniform"/>
+                    <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Roster Manager" FontSize="14" FontWeight="Bold"
+                                   Foreground="{DynamicResource Brush.Sidebar.Text}"/>
+                        <TextBlock Text="จัดการบัญชีนักเรียน" FontSize="11"
+                                   Foreground="{DynamicResource Brush.Sidebar.TextSecondary}"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- ท้ายแถบ: ผู้ใช้ + server · ธีม · ออกจากระบบ -->
+                <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                    <Border BorderBrush="{DynamicResource Brush.Sidebar.Border}" BorderThickness="0,1,0,0" Padding="8,10,8,6">
+                        <StackPanel>
+                            <TextBlock x:Name="SessionUserText" FontSize="13" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource Brush.Sidebar.Text}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="SessionServerText" FontSize="11" Margin="0,2,0,0"
+                                       Foreground="{DynamicResource Brush.Sidebar.TextSecondary}" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Border>
+                    <Button x:Name="ThemeToggleButton" Content="ธีมมืด" Style="{StaticResource FooterButton}"
+                            Tag="moon" Click="ThemeToggleButton_Click"/>
+                    <Button x:Name="LogoutButton" Content="ออกจากระบบ" Style="{StaticResource FooterButton}"
+                            Tag="log-out" Click="LogoutButton_Click"/>
+                </StackPanel>
+
+                <ListBox x:Name="SideList" BorderThickness="0" Background="Transparent"
+                         ItemContainerStyle="{StaticResource SideRowStyle}"
+                         ItemTemplate="{StaticResource SideRowTemplate}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         SelectionChanged="SideList_SelectionChanged"/>
+            </DockPanel>
+        </Border>
+
+        <!-- ==================== ฝั่งขวา: แถบประกาศ + หัว + ตาราง ==================== -->
+        <Grid Grid.Column="1" Margin="22,18,22,14">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <!-- แถบประกาศ (โหลดไม่สำเร็จ) -->
+            <Border x:Name="BannerBorder" Grid.Row="0" Visibility="Collapsed" Padding="14,10" Margin="0,0,0,12"
+                    CornerRadius="8" Background="{DynamicResource Brush.Danger.Fill}">
+                <Grid>
+                    <TextBlock x:Name="BannerText" VerticalAlignment="Center" FontSize="13"
+                               Foreground="{DynamicResource Brush.Text.OnAccent}" TextWrapping="Wrap" Margin="0,0,90,0"/>
+                    <Button x:Name="BannerFixButton" Content="ลองใหม่" HorizontalAlignment="Right"
+                            Style="{StaticResource ButtonOnStatus}" Padding="10,4" Click="BannerFixButton_Click"/>
+                </Grid>
+            </Border>
+
+            <!-- หัว: ชื่อ + จำนวน · ปุ่ม -->
+            <Grid x:Name="HeaderRow" Grid.Row="1" Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                    <Run x:Name="HeaderTitleRun" FontSize="20" FontWeight="Bold"/>
+                    <Run x:Name="HeaderCountRun" FontSize="13" Foreground="{DynamicResource Brush.Text.Secondary}"/>
+                </TextBlock>
+
+                <!-- มุมมองปกติ -->
+                <StackPanel x:Name="NormalToolbar" Grid.Column="1" Orientation="Horizontal">
+                    <Button x:Name="ImportButton" Content="นำเข้า Excel" Style="{StaticResource ButtonSecondary}" Margin="0,0,8,0" Click="ImportButton_Click"/>
+                    <Button x:Name="ReissueButton" Content="ออกใบรหัสใหม่…" Style="{StaticResource ButtonSecondary}" Margin="0,0,8,0" Click="ReissueButton_Click"/>
+                    <Button x:Name="ToolsButton" Content="เครื่องมือ ▾" Style="{StaticResource ButtonSecondary}" Margin="0,0,8,0" Click="ToolsButton_Click">
+                        <Button.ContextMenu>
+                            <ContextMenu x:Name="ToolsMenu">
+                                <MenuItem x:Name="PromoteMenuItem" Header="เลื่อนชั้นปีการศึกษาใหม่…" Click="PromoteMenuItem_Click"/>
+                                <MenuItem Header="ส่งออกรายชื่อทั้งหมด (Excel)" Click="ExportAllMenuItem_Click"/>
+                                <MenuItem Header="ดาวน์โหลดไฟล์ตัวอย่างนำเข้า" Click="SampleMenuItem_Click"/>
+                                <Separator/>
+                                <MenuItem Header="เปลี่ยนรหัสผ่านของฉัน…" Click="ChangeMyPasswordMenuItem_Click"/>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+                    <Button x:Name="AddButton" Content="+ เพิ่มนักเรียน" Style="{StaticResource ButtonPrimary}" Click="AddButton_Click"/>
+                </StackPanel>
+
+                <!-- มุมมอง "ต้องดูแล" (ข้ามห้อง): ปุ่มหลักเดียว -->
+                <StackPanel x:Name="AttentionToolbar" Grid.Column="1" Orientation="Horizontal" Visibility="Collapsed">
+                    <Button x:Name="AttentionPrimaryButton" Style="{StaticResource ButtonPrimary}" Click="AttentionPrimaryButton_Click"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- แถวกรอง: ค้นหา + ชิป  (ถูกแทนด้วยแถบ bulk ตอนเลือกหลายคน) -->
+            <Grid Grid.Row="2" Margin="0,0,0,12" MinHeight="44">
+                <Grid x:Name="FilterRow">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="260"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBox x:Name="SearchBox" Grid.Column="0" Style="{StaticResource SearchTextBox}" VerticalAlignment="Center"
+                             Tag="ค้นหา ชื่อ / รหัส / เมล" TextChanged="SearchBox_TextChanged"/>
+                    <StackPanel x:Name="ChipPanel" Grid.Column="1" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                </Grid>
+
+                <Border x:Name="BulkBar" Visibility="Collapsed" Height="44" CornerRadius="8" Padding="14,0,10,0"
+                        Background="{DynamicResource Brush.Sidebar.Background}">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="✕ ล้าง" Style="{StaticResource BulkButton}" Margin="0" Click="BulkClearButton_Click"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="BulkCountText" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,16,0"
+                                       Foreground="{DynamicResource Brush.Sidebar.Text}"/>
+                            <Button x:Name="BulkResetButton" Content="รีเซ็ตรหัส + พิมพ์…" Style="{StaticResource BulkButton}" Click="BulkResetButton_Click"/>
+                            <Button x:Name="BulkMoveButton" Content="ย้ายห้อง…" Style="{StaticResource BulkButton}" Click="BulkMoveButton_Click"/>
+                            <Button x:Name="BulkUnlockButton" Content="ปลดล็อก" Style="{StaticResource BulkButton}" Click="BulkUnlockButton_Click"/>
+                            <Button x:Name="BulkDisableButton" Content="ปิดใช้งาน…" Style="{StaticResource BulkDangerButton}" Click="BulkDisableButton_Click"/>
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+            </Grid>
+
+            <!-- ==== ตัวหลัก: ตาราง (+ แผงขวาผ่าน SplitPane ที่สร้างใน code) ==== -->
+            <Grid x:Name="BodyHost" Grid.Row="3">
+                <Border x:Name="TableCard" CornerRadius="10" ClipToBounds="True"
+                        Background="{DynamicResource Brush.Background.Card}"
+                        BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="1">
+                    <DockPanel>
+                        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,1,0,0" Padding="14,6">
+                            <DockPanel>
+                                <Button x:Name="ExportFooterButton" DockPanel.Dock="Right" Content="ส่งออก Excel" Style="{StaticResource ButtonSecondary}"
+                                        Padding="10,3" FontSize="12" Click="ExportFooterButton_Click"/>
+                                <TextBlock x:Name="FooterText" VerticalAlignment="Center" FontSize="12"
+                                           Foreground="{DynamicResource Brush.Text.Secondary}"/>
+                            </DockPanel>
+                        </Border>
+                        <Grid>
+                            <DataGrid x:Name="StudentsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                                      SelectionMode="Extended" SelectionUnit="FullRow"
+                                      SelectionChanged="StudentsGrid_SelectionChanged"
+                                      Background="Transparent" BorderThickness="0"
+                                      HeadersVisibility="Column" GridLinesVisibility="Horizontal"
+                                      RowBackground="Transparent" AlternatingRowBackground="Transparent"
+                                      HorizontalGridLinesBrush="{DynamicResource Brush.Border.Default}"
+                                      RowHeight="40" CanUserAddRows="False" CanUserResizeRows="False"
+                                      ColumnHeaderStyle="{StaticResource ConsoleGridColumnHeaderStyle}"
+                                      RowStyle="{StaticResource ConsoleGridRowStyle}"
+                                      CellStyle="{StaticResource ConsoleGridCellStyle}">
+                                <DataGrid.Columns>
+                                    <!-- ช่องติ๊ก = แสดงสถานะ IsSelected ของแถว · คลิกแล้วสลับแถวนั้นโดยไม่ล้างคนอื่น (จัดการใน RowCheck_PreviewMouseDown
+                                         เพราะ binding สองทางชนกับการเลือกแถวของ DataGrid เอง ทำให้ติ๊กแล้วไม่ติด) -->
+                                    <DataGridTemplateColumn Width="42" CanUserSort="False" CanUserResize="False">
+                                        <DataGridTemplateColumn.Header>
+                                            <CheckBox x:Name="HeaderCheck" IsThreeState="True" HorizontalAlignment="Center" MinWidth="0" Padding="0"
+                                                      ToolTip="เลือกทั้งหมดที่กรองอยู่" Click="HeaderCheck_Click"/>
+                                        </DataGridTemplateColumn.Header>
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <CheckBox HorizontalAlignment="Center" VerticalAlignment="Center" MinWidth="0" Padding="0"
+                                                          IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}, Mode=OneWay}"
+                                                          PreviewMouseLeftButtonDown="RowCheck_PreviewMouseDown"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn Header="รหัส" Binding="{Binding StudentCode}" Width="78" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn Header="ชื่อ-สกุล" Binding="{Binding FullName}" Width="*" MinWidth="120" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTextColumn x:Name="RoomColumn" Header="ห้อง" Binding="{Binding ClassName}" Width="72" ElementStyle="{StaticResource CellText}"/>
+                                    <DataGridTemplateColumn Header="สถานะ" Width="132">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <ContentControl Style="{StaticResource StatusBadge}" Content="{Binding StatusLabel}"
+                                                                Tag="{Binding BadgeTag}" HorizontalAlignment="Left"/>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                    <DataGridTextColumn x:Name="CauseColumn" Header="สาเหตุ" Binding="{Binding CauseText}" Width="200" ElementStyle="{StaticResource CellText}"/>
+                                    <!-- ล็อกอินล่าสุด + ปุ่มลัดท้ายแถว: ชี้เมาส์ที่แถว = ข้อความหายแล้วปุ่มโผล่ที่เดิม (ไม่กินคอลัมน์เพิ่ม
+                                         ตารางจึงไม่ต้องเลื่อนแนวนอนเวลาเปิดแผงขวา) -->
+                                    <DataGridTemplateColumn Header="ล็อกอินล่าสุด" Width="186" CanUserSort="False">
+                                        <DataGridTemplateColumn.CellTemplate>
+                                            <DataTemplate>
+                                                <Grid>
+                                                    <TextBlock x:Name="LoginText" Text="{Binding LastLoginText}" VerticalAlignment="Center"/>
+                                                    <StackPanel x:Name="QuickActions" Orientation="Horizontal" HorizontalAlignment="Left"
+                                                                VerticalAlignment="Center" Visibility="Collapsed" Margin="-4,0,0,0">
+                                                        <Button Content="ปลดล็อก" Style="{StaticResource QuickButton}" Margin="0,0,4,0" Click="RowUnlockButton_Click"
+                                                                Visibility="{Binding CanUnlockVisibility}"/>
+                                                        <Button Content="รีเซ็ตรหัส" Style="{StaticResource QuickButton}" Margin="0,0,4,0" Click="RowResetButton_Click"/>
+                                                        <Button Content="⋯" Style="{StaticResource QuickButton}" Margin="0" Click="RowMoreButton_Click" MinWidth="32"/>
+                                                    </StackPanel>
+                                                </Grid>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                                        <Setter TargetName="QuickActions" Property="Visibility" Value="Visible"/>
+                                                        <Setter TargetName="LoginText" Property="Visibility" Value="Collapsed"/>
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </DataGridTemplateColumn.CellTemplate>
+                                    </DataGridTemplateColumn>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                            <TextBlock x:Name="NoResultText" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       Text="ไม่พบนักเรียนที่ตรงกับตัวกรอง" Foreground="{DynamicResource Brush.Text.Secondary}"/>
+                        </Grid>
+                    </DockPanel>
+                </Border>
+            </Grid>
+
+            <!-- ==== ยังไม่มีนักเรียนเลย (r5) ==== -->
+            <Border x:Name="EmptyState" Grid.Row="1" Grid.RowSpan="3" Visibility="Collapsed" Background="{DynamicResource Brush.Background.Primary}">
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440">
+                    <Border Width="64" Height="64" CornerRadius="32" Background="{DynamicResource Brush.Badge.Accent.Background}" Margin="0,0,0,16">
+                        <ui:IconPresenter Icon="users" IconSize="30" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Foreground="{DynamicResource Brush.Accent.Text}"/>
+                    </Border>
+                    <TextBlock Text="ยังไม่มีรายชื่อนักเรียน" FontSize="20" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                    <TextBlock TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource Brush.Text.Secondary}" Margin="0,0,0,20"
+                               Text="นำเข้าจากไฟล์ Excel ที่ได้จากทะเบียน (รหัส · ชื่อ-สกุล · ห้อง) ระบบสุ่มรหัสผ่านให้แล้วพิมพ์เป็นใบแจกได้ทันที"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Button x:Name="EmptyImportButton" Content="นำเข้า Excel…" Style="{StaticResource ButtonPrimary}" Margin="0,0,8,0" Click="ImportButton_Click"/>
+                        <Button Content="ดาวน์โหลดไฟล์ตัวอย่าง" Style="{StaticResource ButtonSecondary}" Margin="0,0,8,0" Click="SampleMenuItem_Click"/>
+                        <Button x:Name="EmptyAddButton" Content="เพิ่มทีละคน" Style="{StaticResource ButtonSecondary}" Click="AddButton_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- ที่พักของแผงขวา (ถูกย้ายเข้า SplitPane ตอนเลือกคนเดียว) -->
+            <Grid x:Name="Parking" Visibility="Collapsed">
+                <Border x:Name="SidePanelCard" CornerRadius="10" Margin="2,0,0,0"
+                        Background="{DynamicResource Brush.Background.Card}"
+                        BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="1">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <StackPanel Margin="18,14,18,16">
+                            <DockPanel Margin="0,0,0,2">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource GhostIconButton}" ToolTip="ปิดแผง" Click="PanelCloseButton_Click">
+                                    <ui:IconPresenter Icon="x" IconSize="16"/>
+                                </Button>
+                                <TextBlock x:Name="PanelCrumb" FontSize="12" Foreground="{DynamicResource Brush.Text.Secondary}" VerticalAlignment="Center"/>
+                            </DockPanel>
+                            <TextBlock x:Name="PanelName" FontSize="18" FontWeight="Bold" TextWrapping="Wrap" Margin="0,2,0,6"/>
+                            <ContentControl x:Name="PanelStatusBadge" Style="{StaticResource StatusBadge}" HorizontalAlignment="Left" Margin="0,0,0,12"/>
+
+                            <!-- กล่องแดง: ล็อกอยู่ -->
+                            <Border x:Name="LockBox" Visibility="Collapsed" CornerRadius="8" Padding="12,10" Margin="0,0,0,14" BorderThickness="1"
+                                    Background="{DynamicResource Brush.Badge.Danger.Background}" BorderBrush="{DynamicResource Brush.Danger.Default}">
+                                <StackPanel>
+                                    <TextBlock x:Name="LockTitle" FontWeight="Bold" Foreground="{DynamicResource Brush.Danger.Default}" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="LockDetail" FontSize="12" Margin="0,3,0,8" TextWrapping="Wrap" Foreground="{DynamicResource Brush.Text.Primary}"/>
+                                    <Button x:Name="PanelUnlockButton" Content="ปลดล็อก" Style="{StaticResource ButtonDanger}" HorizontalAlignment="Left"
+                                            Padding="14,5" Click="PanelUnlockButton_Click"/>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock Text="ข้อมูล" Style="{StaticResource Label}" Margin="0,0,0,8"/>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="96"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="รหัสนักเรียน" Style="{StaticResource PanelKey}"/>
+                                <TextBlock Grid.Row="0" Grid.Column="1" x:Name="PanelCode" Style="{StaticResource PanelValue}"/>
+                                <TextBlock Grid.Row="1" Text="ห้อง" Style="{StaticResource PanelKey}"/>
+                                <TextBlock Grid.Row="1" Grid.Column="1" x:Name="PanelRoom" Style="{StaticResource PanelValue}"/>
+                                <TextBlock Grid.Row="2" Text="เมลโรงเรียน" Style="{StaticResource PanelKey}"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" x:Name="PanelEmail" Style="{StaticResource PanelValue}"/>
+                                <TextBlock Grid.Row="3" Text="สร้างเมื่อ" Style="{StaticResource PanelKey}"/>
+                                <TextBlock Grid.Row="3" Grid.Column="1" x:Name="PanelCreated" Style="{StaticResource PanelValue}"/>
+                            </Grid>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,14">
+                                <Button x:Name="PanelResetButton" Content="รีเซ็ตรหัส…" Style="{StaticResource ButtonSecondary}" Margin="0,0,6,0" Padding="10,5" Click="PanelResetButton_Click"/>
+                                <Button x:Name="PanelEditButton" Content="แก้ข้อมูล…" Style="{StaticResource ButtonSecondary}" Margin="0,0,6,0" Padding="10,5" Click="PanelEditButton_Click"/>
+                                <Button x:Name="PanelMoveButton" Content="ย้ายห้อง…" Style="{StaticResource ButtonSecondary}" Padding="10,5" Click="PanelMoveButton_Click"/>
+                            </StackPanel>
+
+                            <TextBlock Text="ใช้งานล่าสุด" Style="{StaticResource Label}" Margin="0,0,0,8"/>
+                            <StackPanel x:Name="PanelHistoryList" Margin="0,0,0,18"/>
+
+                            <Button x:Name="PanelDisableButton" Content="ปิดใช้งานบัญชี" Style="{StaticResource ButtonDanger}" Click="PanelDisableButton_Click"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- toast มุมขวาล่าง -->
+        <Grid Grid.Column="0" Grid.ColumnSpan="2" Background="Transparent" IsHitTestVisible="False"
+              HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,20,20">
+            <controls:ToastHost IsHitTestVisible="True"/>
+        </Grid>
+    </Grid>
+</Window>

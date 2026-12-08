@@ -1,0 +1,20 @@
+<UserControl x:Class="OnionProcOparetor.ExamShell.Views.ExamHeader"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- p2-shell-signin: หัวจอ = โลโก้ชุดสอบ (ถ้าเปิด) + ชื่อชุด · เวลา | ชื่อเครื่อง · วันเวลา -->
+    <Grid Margin="28,14">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*"/>
+            <ColumnDefinition Width="Auto"/>
+        </Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Image x:Name="LogoImage" Height="32" Margin="0,0,12,0" Visibility="Collapsed" Stretch="Uniform"
+                   RenderOptions.BitmapScalingMode="HighQuality"/>
+            <TextBlock VerticalAlignment="Center" FontSize="13" TextTrimming="CharacterEllipsis">
+                <Run x:Name="TitleRun" FontWeight="Bold"/>
+                <Run x:Name="MetaRun"/>
+            </TextBlock>
+        </StackPanel>
+        <TextBlock x:Name="RightText" Grid.Column="1" FontSize="13" VerticalAlignment="Center" Margin="12,0,0,0" TextOptions.TextFormattingMode="Ideal"/>
+    </Grid>
+</UserControl>

@@ -1,0 +1,129 @@
+<UserControl x:Class="OnionProcOparetor.Console.Controls.ToastHost"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI"
+             xmlns:services="clr-namespace:OnionProcOparetor.Console.Services">
+    <!-- ตัวแสดง toast มุมขวาล่าง (WP6, ปรับ P2-C3) - วางไว้ชั้นบนสุดของหน้าต่าง โดยไม่มี Background เลย
+         พื้นที่รอบ ๆ toast จึงไม่รับคลิก (null background = ไม่ hit-test) คลิกทะลุไปถึงตารางข้างหลังได้
+         ตามปกติ มีแต่ตัว toast เองที่รับเมาส์
+
+         อันใหม่สุดอยู่ล่างสุด (ใกล้มุมจอที่สุด) อันเก่าถูกดันขึ้น - ตำแหน่งที่ตาจะหาเมื่อเพิ่งกดอะไรไป
+         คือจุดเดิมเสมอ ไม่ใช่ไล่หาว่าอันใหม่ไปโผล่ตรงไหนของกอง
+
+         P2-C3: ทั้งใบเป็นปุ่ม (กดที่ไหนก็ปิด ไม่มี ✕) · ล่างสุดเป็นแถบนับถอยหลัง ชี้ค้างแล้วแถบหยุด
+         ทับแผงข้างได้ ไม่ขยับหลบ -->
+    <UserControl.Resources>
+        <!-- ลิงก์ในตัว toast ("ดูผล") - ตัวหนังสือสี accent ไม่ใช่ปุ่มทึบ เพราะ toast ไม่ควรแย่งความเด่น
+             จากปุ่มในหน้าจอ แต่ต้องดูออกว่ากดได้ จึงขีดเส้นใต้ตอนชี้ -->
+        <Style x:Key="ToastLinkButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+            <Setter Property="FontFamily" Value="{StaticResource FontFamily.Primary}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <TextBlock x:Name="Label" Text="{TemplateBinding Content}"
+                                   Foreground="{TemplateBinding Foreground}" Background="Transparent"/>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Label" Property="TextDecorations" Value="Underline"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <DataTemplate x:Key="ToastTemplate" DataType="{x:Type services:ToastItem}">
+            <Border x:Name="Card" Width="340" Margin="0,10,0,0" CornerRadius="10" Cursor="Hand"
+                    Background="{DynamicResource Brush.Background.CardRaised}"
+                    BorderBrush="{DynamicResource Brush.Border.Strong}" BorderThickness="1"
+                    MouseEnter="Toast_MouseEnter" MouseLeave="Toast_MouseLeave"
+                    MouseLeftButtonUp="Toast_MouseLeftButtonUp"
+                    RenderTransformOrigin="0.5,1">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="18" ShadowDepth="4" Direction="270" Opacity="0.22" Color="Black"/>
+                </Border.Effect>
+                <Border.RenderTransform>
+                    <TranslateTransform Y="0"/>
+                </Border.RenderTransform>
+                <Border.Triggers>
+                    <!-- โผล่แบบเลื่อนขึ้นสั้น ๆ - การเคลื่อนไหวเล็ก ๆ ตรงมุมจอคือสิ่งที่ทำให้ตาเหลือบไปเห็น
+                         ว่ามีผลลัพธ์ใหม่ โดยไม่ต้องกะพริบหรือส่งเสียง -->
+                    <EventTrigger RoutedEvent="FrameworkElement.Loaded">
+                        <BeginStoryboard>
+                            <Storyboard>
+                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0" To="1" Duration="0:0:0.16"/>
+                                <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.Y)"
+                                                 From="12" To="0" Duration="0:0:0.18">
+                                    <DoubleAnimation.EasingFunction>
+                                        <CubicEase EasingMode="EaseOut"/>
+                                    </DoubleAnimation.EasingFunction>
+                                </DoubleAnimation>
+                            </Storyboard>
+                        </BeginStoryboard>
+                    </EventTrigger>
+                </Border.Triggers>
+
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <controls:IconPresenter x:Name="KindIcon" Grid.Row="0" Grid.Column="0" Icon="{Binding IconName}"
+                                            IconSize="18" Margin="14,13,0,0" VerticalAlignment="Top"
+                                            Foreground="{DynamicResource Brush.Status.Online}"/>
+
+                    <StackPanel Grid.Row="0" Grid.Column="1" Margin="10,12,14,12" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Message}" TextWrapping="Wrap"
+                                   FontFamily="{StaticResource FontFamily.Primary}" FontSize="13" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Brush.Text.Primary}"/>
+                        <Button x:Name="ActionLink" Content="{Binding ActionText}" Margin="0,6,0,0"
+                                HorizontalAlignment="Left" Visibility="Collapsed"
+                                Style="{StaticResource ToastLinkButton}" Click="ActionLink_Click"/>
+                    </StackPanel>
+
+                    <!-- แถบนับถอยหลัง: ราง + แถบสีตามชนิดที่หดจากขวาไปซ้าย (ScaleX 1 -> 0) -->
+                    <!-- P2-F2: แถบบางลง + เว้นขอบซ้ายขวา/ล่างให้เห็นเป็นแถบนับถอยหลังในการ์ด ไม่ใช่เส้นขอบหนาของการ์ด -->
+                    <Border Grid.Row="1" Grid.ColumnSpan="2" Height="3" CornerRadius="1.5" ClipToBounds="True"
+                            Margin="14,0,14,8"
+                            Background="{DynamicResource Brush.Border.Default}">
+                        <Border x:Name="CountBar" HorizontalAlignment="Stretch" RenderTransformOrigin="0,0.5"
+                                Background="{DynamicResource Brush.Status.Online}"
+                                Loaded="CountBar_Loaded" Unloaded="CountBar_Unloaded">
+                        </Border>
+                    </Border>
+                </Grid>
+            </Border>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding Kind}" Value="Info">
+                    <Setter TargetName="CountBar" Property="Background" Value="{DynamicResource Brush.Accent.Default}"/>
+                    <Setter TargetName="KindIcon" Property="Foreground" Value="{DynamicResource Brush.Accent.Text}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Kind}" Value="Error">
+                    <Setter TargetName="CountBar" Property="Background" Value="{DynamicResource Brush.Danger.Default}"/>
+                    <Setter TargetName="KindIcon" Property="Foreground" Value="{DynamicResource Brush.Danger.Default}"/>
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HasAction}" Value="True">
+                    <Setter TargetName="ActionLink" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <ItemsControl x:Name="ToastList" ItemTemplate="{StaticResource ToastTemplate}"
+                  VerticalAlignment="Bottom" Focusable="False">
+        <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+                <StackPanel VerticalAlignment="Bottom"/>
+            </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+    </ItemsControl>
+</UserControl>

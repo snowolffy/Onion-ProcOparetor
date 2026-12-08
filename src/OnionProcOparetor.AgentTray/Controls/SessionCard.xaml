@@ -1,0 +1,46 @@
+<UserControl x:Class="OnionProcOparetor.AgentTray.Controls.SessionCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- การ์ดมุมขวาล่างแบบเดียวกันของนักเรียน (ปกติ) และ Staff session (ส้ม) - wireframe p2-staff-card / st-session
+         กาง: หัวข้อ + ปุ่มหุบ (›) · ชื่อ · บรรทัดรอง · หมายเหตุ (Staff) · ปุ่มสองปุ่ม
+         หุบ: แถบแคบติดขอบขวา ข้อความแนวตั้ง "‹ ชื่อ" กดเพื่อกางกลับ
+         สีทั้งหมดมาจาก token ของธีม (SessionCardBorder / SessionCardBorderWarn) ไม่ใส่สีตายตัว -->
+    <Grid>
+        <!-- ==================== กาง ==================== -->
+        <Border x:Name="ExpandedView" Padding="10" Width="220">
+            <StackPanel>
+                <Grid>
+                    <TextBlock x:Name="HeadingText" FontSize="12" VerticalAlignment="Center"/>
+                    <Button x:Name="CollapseButton" Content="›" HorizontalAlignment="Right" Height="22" MinWidth="26"
+                            Padding="6,0" FontSize="12" ToolTip="หุบ" AutomationProperties.Name="หุบ"
+                            Click="CollapseButton_Click"/>
+                </Grid>
+                <StackPanel Margin="0,8,0,0">
+                    <TextBlock x:Name="NameText" FontSize="13" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="SubText" FontSize="12" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock x:Name="NoteText" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+                </StackPanel>
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition x:Name="GapColumn" Width="6"/>
+                        <ColumnDefinition x:Name="SecondColumn" Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <Button x:Name="FirstButton" Grid.Column="0" Height="28" HorizontalAlignment="Stretch" Click="FirstButton_Click"/>
+                    <Button x:Name="SecondButton" Grid.Column="2" Height="28" HorizontalAlignment="Stretch" Click="SecondButton_Click"/>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- ==================== หุบ ==================== -->
+        <Border x:Name="CollapsedView" Visibility="Collapsed" Width="28" MinHeight="74" Cursor="Hand"
+                MouseLeftButtonUp="CollapsedView_MouseLeftButtonUp">
+            <TextBlock x:Name="CollapsedText" FontSize="11" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis" MaxHeight="150" Margin="0,8">
+                <TextBlock.LayoutTransform>
+                    <RotateTransform Angle="90"/>
+                </TextBlock.LayoutTransform>
+            </TextBlock>
+        </Border>
+    </Grid>
+</UserControl>

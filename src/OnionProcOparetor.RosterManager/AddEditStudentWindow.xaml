@@ -1,0 +1,52 @@
+<Window x:Class="OnionProcOparetor.RosterManager.AddEditStudentWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI"
+        Title="เพิ่มนักเรียน"
+        SizeToContent="WidthAndHeight"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Icon="/Theme/icon.ico"
+        Style="{StaticResource AppDialogWindow}">
+    <!-- r8: เพิ่ม/แก้นักเรียน - ห้องเลือกจากที่มี หรือ "ห้องใหม่…" · รหัสผ่านสุ่ม/กำหนดเอง (เฉพาะตอนเพิ่ม) ·
+         รหัสซ้ำขึ้นแดงใต้ช่องทันทีที่พิมพ์ ไม่รอกดบันทึก -->
+    <ui:DialogShell x:Name="Shell" Width="460">
+        <StackPanel>
+            <TextBlock Text="รหัสนักเรียน" Style="{StaticResource Label}" Margin="0,0,0,6"/>
+            <TextBox x:Name="StudentCodeBox" Style="{StaticResource RoundedTextBox}" TextChanged="Field_Changed"/>
+            <TextBlock x:Name="CodeError" Visibility="Collapsed" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"
+                       Foreground="{DynamicResource Brush.Danger.Default}"/>
+
+            <TextBlock Text="ชื่อ-สกุล" Style="{StaticResource Label}" Margin="0,14,0,6"/>
+            <TextBox x:Name="FullNameBox" Style="{StaticResource RoundedTextBox}" TextChanged="Field_Changed"/>
+
+            <TextBlock Text="ห้อง" Style="{StaticResource Label}" Margin="0,14,0,6"/>
+            <ComboBox x:Name="RoomBox" SelectionChanged="RoomBox_SelectionChanged"/>
+            <TextBox x:Name="NewRoomBox" Style="{StaticResource RoundedTextBox}" Margin="0,8,0,0" Visibility="Collapsed"
+                     TextChanged="Field_Changed"/>
+            <TextBlock Text="เลือกจากห้องที่มี หรือ &quot;ห้องใหม่…&quot; แล้วพิมพ์ชื่อห้อง เช่น ม.1/3" FontSize="11" Margin="0,4,0,0"
+                       Foreground="{DynamicResource Brush.Text.Secondary}"/>
+
+            <TextBlock Text="เมลโรงเรียน (ไม่บังคับ)" Style="{StaticResource Label}" Margin="0,14,0,6"/>
+            <TextBox x:Name="EmailBox" Style="{StaticResource RoundedTextBox}"/>
+
+            <StackPanel x:Name="PasswordPanel" Margin="0,14,0,0">
+                <TextBlock Text="รหัสผ่านเริ่มต้น" Style="{StaticResource Label}" Margin="0,0,0,6"/>
+                <RadioButton x:Name="RandomRadio" IsChecked="True" GroupName="pw" Margin="0,0,0,4" Checked="Password_ModeChanged"
+                             Content="สุ่ม 6 หลัก · แสดง + พิมพ์ใบหลังบันทึก"/>
+                <RadioButton x:Name="CustomRadio" GroupName="pw" Margin="0,0,0,6" Checked="Password_ModeChanged"
+                             Content="กำหนดเอง · พิมพ์ในช่องถัดไป"/>
+                <TextBox x:Name="PasswordBox" Style="{StaticResource RoundedTextBox}" IsEnabled="False" Margin="0,0,0,8"/>
+                <CheckBox x:Name="ForceChangeCheckBox" Content="บังคับเปลี่ยนรหัสตอนล็อกอินครั้งแรก" IsChecked="True"/>
+            </StackPanel>
+
+            <TextBlock x:Name="StatusText" Margin="0,12,0,0" TextWrapping="Wrap" FontSize="12"
+                       Foreground="{DynamicResource Brush.Danger.Default}"/>
+        </StackPanel>
+        <ui:DialogShell.Buttons>
+            <Button x:Name="CancelButton" Content="ยกเลิก" ui:DialogShell.Role="Secondary" IsCancel="True" Click="CancelButton_Click"/>
+            <Button x:Name="SaveButton" Content="บันทึก" ui:DialogShell.Role="Primary" IsDefault="True" Click="SaveButton_Click"/>
+        </ui:DialogShell.Buttons>
+    </ui:DialogShell>
+</Window>

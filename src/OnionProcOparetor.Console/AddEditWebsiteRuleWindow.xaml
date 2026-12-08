@@ -1,0 +1,26 @@
+﻿<UserControl x:Class="OnionProcOparetor.Console.AddEditWebsiteRuleWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI">
+    <!-- ฟอร์มกฎเว็บ ใช้ร่วม Add/Edit · P2-C1: ใช้ DialogShell -->
+    <controls:DialogShell x:Name="Shell" ShowFrame="True" Width="480">
+        <StackPanel>
+            <TextBlock Text="ชื่อกฎ" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+            <TextBox x:Name="NameBox" Style="{StaticResource RoundedTextBox}" Margin="0,0,0,12"
+                     ToolTip="ชื่อกฎ (ไว้แสดงผลใน GUI) เช่น 'Roblox'"/>
+
+            <TextBlock Text="รูปแบบ URL" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+            <TextBox x:Name="UrlPatternBox" Style="{StaticResource RoundedTextBox}" Margin="0,0,0,12"
+                     ToolTip="รูปแบบ URL ตาม Chrome/Edge policy เช่น 'roblox.com' หรือ '*.roblox.com'"/>
+
+            <CheckBox x:Name="IsEnabledCheckBox" Content="เปิดใช้งานกฎนี้"
+                      Foreground="{DynamicResource Brush.Text.Primary}"/>
+            <TextBlock x:Name="StatusText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+        </StackPanel>
+        <controls:DialogShell.Buttons>
+            <Button Content="ยกเลิก" controls:DialogShell.Role="Secondary" Click="CancelButton_Click"/>
+            <Button Content="บันทึกกฎ" controls:DialogShell.Role="Primary"
+                    Click="SaveButton_Click" controls:DialogHost.IsDefaultButton="True"/>
+        </controls:DialogShell.Buttons>
+    </controls:DialogShell>
+</UserControl>

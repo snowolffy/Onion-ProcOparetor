@@ -1,0 +1,155 @@
+@* M1-5 (2026-11-11): exam results, read-only (wireframe m1-oc-results). Grading / export / releasing scores stay in the WPF Console.
+   /exam-results = pick a round, /exam-results/{id} = stats + per-student list. The Server decides who may see the list
+   (Proctor: RolePolicy gives 403, a round outside the account's scope gives 404) - both are shown as a plain explanation. *@
+@page "/exam-results"
+@page "/exam-results/{RoundId:int}"
+@rendermode InteractiveServer
+@inherits AuthenticatedPageBase
+@inject NavigationManager Navigation
+
+<PageTitle>ผลสอบ - OnionProcOparetor Online Console</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h2 class="heading2" style="margin:0">ผลสอบ</h2>
+        <div class="page-subtitle">@(_round is null ? "เลือกรอบสอบ" : _round.DisplayTitle + (_round.StartedAt is { } st ? " · " + ThaiTime.Format(st) : ""))</div>
+    </div>
+    <span class="spacer"></span>
+    @if (RoundId is not null)
+    {
+        <button class="btn btn-secondary" @onclick='() => Navigation.NavigateTo("/exam-results")'><Icon Name="chevron-left" Size="15" /> รอบสอบ</button>
+    }
+</div>
+
+@if (_loading)
+{
+    @for (var i = 0; i < 3; i++) { <div class="skeleton skeleton-card"></div> }
+}
+else if (_error is not null)
+{
+    <div class="card"><EmptyState IconName="alert-triangle" Title="@_error" Detail="@_detail" /></div>
+}
+else if (RoundId is null)
+{
+    @if (_rounds.Count == 0)
+    {
+        <div class="card"><EmptyState IconName="file-text"
+            Title="@(Api.IsProctor ? "ยังไม่มีรอบที่เปิดให้ดูผล" : "ยังไม่มีรอบสอบ")"
+            Detail="@(Api.IsProctor ? "เจ้าของชุดสอบต้องติ๊ก \"ผู้คุมสอบดูผลได้\" ในชุดสอบ (ตั้งใน Console) ผลสอบของรอบนั้นจึงจะขึ้นที่นี่" : "ผลสอบจะขึ้นที่นี่หลังมีผู้สอบ")" /></div>
+    }
+    else
+    {
+        <div class="card-list">
+            @foreach (var r in _rounds)
+            {
+                <button type="button" class="data-card exam-round-card" @key="r.Id" @onclick='() => Navigation.NavigateTo($"/exam-results/{r.Id}")'>
+                    <div class="data-card-head">
+                        <div style="flex:1; min-width:0">
+                            <div class="data-card-title">@r.DisplayTitle</div>
+                            <div class="data-card-sub">@(r.SetTitle) · ผู้สอบ @r.AttemptCount คน@(r.StartedAt is { } s ? " · " + ThaiTime.Format(s) : "")</div>
+                        </div>
+                        <span class="badge @(r.IsEnded ? "badge-offline" : r.IsRunning ? "badge-online" : "badge-accent")">@(r.IsEnded ? "จบแล้ว" : r.IsRunning ? "กำลังสอบ" : "รอเริ่ม")</span>
+                    </div>
+                </button>
+            }
+        </div>
+    }
+}
+else
+{
+    var done = _attempts.Where(a => a.State != "InProgress").ToList();
+    var graded = done.Where(a => !a.NeedsManualGrading && a.MaxScore > 0).ToList();
+    var fullScore = _attempts.Select(a => a.MaxScore).DefaultIfEmpty(0).Max();
+    var fullText = fullScore > 0 ? "/" + fullScore.ToString("0.#") : "";
+    <div class="exam-stats exam-stats-3">
+        <div class="exam-stat">เฉลี่ย<strong>@(graded.Count == 0 ? "-" : graded.Average(a => a.TotalScore).ToString("0.#") + fullText)</strong></div>
+        <div class="exam-stat">สูงสุด<strong>@(done.Count == 0 ? "-" : done.Max(a => a.TotalScore).ToString("0.#") + fullText)</strong></div>
+        <div class="exam-stat exam-stat-warn">รอตรวจ<strong>@done.Count(a => a.NeedsManualGrading)</strong></div>
+    </div>
+
+    @if (_attempts.Count == 0)
+    {
+        <div class="card"><EmptyState IconName="file-text" Title="ยังไม่มีผู้สอบในรอบนี้" Detail="" /></div>
+    }
+    else
+    {
+        <div class="card exam-rows">
+            @foreach (var a in _attempts.OrderBy(a => a.DisplayName))
+            {
+                <div class="exam-row" @key="a.Id">
+                    <div style="min-width:0">
+                        <strong>@(a.DisplayName ?? "-")</strong>
+                        <span>@a.MachineName · @StateText(a)@(string.IsNullOrWhiteSpace(a.SchoolName) ? "" : " · " + a.SchoolName)</span>
+                    </div>
+                    <strong class="exam-score">@(a.State == "InProgress" ? "กำลังทำ" : a.TotalScore.ToString("0.#") + (a.NeedsManualGrading ? " + รอตรวจ" : "/" + a.MaxScore.ToString("0.#")))</strong>
+                </div>
+            }
+        </div>
+    }
+    <p class="caption">ดูอย่างเดียว · ตรวจอัตนัย/ส่งออก/ประกาศคะแนนทำใน Console</p>
+}
+
+@code {
+    [Parameter] public int? RoundId { get; set; }
+
+    private List<ExamRoundDto> _rounds = new();
+    private List<ExamAttemptSummaryDto> _attempts = new();
+    private ExamRoundDto? _round;
+    private bool _loading = true;
+    private string? _error, _detail;
+
+    protected override async Task OnInitializedAsync() => await base.OnInitializedAsync();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loading = true;
+        _error = null;
+        _round = null;
+        var rounds = await Api.GetExamRoundsAsync();
+        if (!rounds.Ok)
+        {
+            Fail(rounds);
+            return;
+        }
+        _rounds = rounds.Value!.OrderByDescending(r => r.Id).ToList();
+        // M1-8: a Proctor only gets rounds whose set owner turned "ProctorCanSeeResults" on
+        if (Api.IsProctor) _rounds = _rounds.Where(r => r.ProctorCanSeeResults).ToList();
+        if (RoundId is { } id)
+        {
+            _round = _rounds.FirstOrDefault(r => r.Id == id);
+            if (Api.IsProctor && _round is null)
+            {
+                Fail(new ExamResult<List<ExamAttemptSummaryDto>>(null, 403, null));
+                return;
+            }
+            var res = await Api.GetExamAttemptsAsync(id);
+            if (!res.Ok)
+            {
+                Fail(res);
+                return;
+            }
+            _attempts = res.Value!;
+        }
+        _loading = false;
+    }
+
+    private void Fail<T>(ExamResult<T> res)
+    {
+        _loading = false;
+        (_error, _detail) = res.Status switch
+        {
+            403 => ("บัญชีนี้ดูผลสอบไม่ได้", "ผู้คุมสอบดูผลสอบได้เมื่อเจ้าของชุดสอบเปิดให้เท่านั้น"),
+            404 => ("ไม่พบรอบสอบนี้", "รอบนี้ไม่มีอยู่หรือไม่ได้อยู่ในสิทธิ์ของคุณ"),
+            503 => ("โมดูลสอบปิดอยู่", "เปิดโมดูลสอบในหน้า โมดูล (Admin) ก่อน"),
+            _ => ("โหลดผลสอบไม่สำเร็จ", res.Message)
+        };
+    }
+
+    private static string StateText(ExamAttemptSummaryDto a) => a.State switch
+    {
+        "Submitted" => "ส่ง " + (ThaiTime.Format(a.SubmittedAt)),
+        "TimedOut" => "หมดเวลา",
+        "ForceSubmitted" => "ถูกส่งโดยผู้คุม",
+        _ => "กำลังทำ"
+    };
+}

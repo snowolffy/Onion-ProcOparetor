@@ -1,0 +1,86 @@
+<Window x:Class="OnionProcOparetor.UninstallHelper.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ถอนการติดตั้ง Onion ProcOparetor"
+        Height="420" Width="460"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Background="#1E1E1E">
+    <Window.Resources>
+        <!-- P2-F2: ปุ่มถอนการติดตั้ง = สีแดงบอกว่าเป็นการกระทำที่ย้อนกลับไม่ได้ (เดิมเทาเหมือนปุ่มยกเลิก)
+             ไม่มี theme dictionary ในโปรแกรมนี้ จึงเขียน template เองแบบเบาๆ -->
+        <Style x:Key="DangerActionButton" TargetType="Button">
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" CornerRadius="6" Background="#DC2626">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#EF4444"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#B91C1C"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Background" Value="#4A3030"/>
+                                <Setter Property="Foreground" Value="#9A8A8A"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+    <Grid Margin="24">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,16">
+            <Border Width="36" Height="36" CornerRadius="10" Background="#F5A623">
+                <TextBlock Text="O" FontSize="16" FontWeight="Bold" Foreground="White"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                <TextBlock x:Name="ProductNameText" Text="Onion ProcOparetor" FontSize="15" FontWeight="Bold" Foreground="White"/>
+                <TextBlock Text="ถอนการติดตั้ง" FontSize="11" Foreground="#AAAAAA"/>
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock x:Name="IntroText" Grid.Row="1" Margin="0,0,0,16" TextWrapping="Wrap"
+                   Foreground="#DDDDDD" FontSize="12"
+                   Text="ต้องการถอน Onion ProcOparetor ออกจากเครื่องนี้ใช่หรือไม่?"/>
+
+        <StackPanel x:Name="FormPanel" Grid.Row="2" VerticalAlignment="Top">
+            <StackPanel x:Name="PasswordPanel" Visibility="Collapsed" Margin="0,0,0,16">
+                <TextBlock Text="ชื่อผู้ใช้ผู้ดูแล SERVER (เว้นว่างไว้ถ้าจะใช้รหัสผ่านถอนติดตั้งของเครื่องนี้)" FontSize="10" FontWeight="Bold" Foreground="#AAAAAA" Margin="0,0,0,4"/>
+                <TextBox x:Name="UsernameBox" Height="28" Padding="6,4" FontSize="12" Margin="0,0,0,10"/>
+                <TextBlock Text="รหัสผ่าน SERVER / รหัสผ่านถอนติดตั้งของเครื่องนี้" FontSize="10" FontWeight="Bold" Foreground="#AAAAAA" Margin="0,0,0,4"/>
+                <PasswordBox x:Name="PasswordBox" Height="28" Padding="6,4" FontSize="12"/>
+            </StackPanel>
+
+            <!-- ข้อความยาวต้องตัดบรรทัดได้ (เดิมเป็น Content เป็น string ล้วนจึงถูกตัดท้ายประโยค) -->
+            <CheckBox x:Name="DeleteDataCheckBox" Margin="0,0,0,8" VerticalContentAlignment="Top">
+                <TextBlock TextWrapping="Wrap" Foreground="#DDDDDD" FontSize="12" MaxWidth="360"
+                           Text="ลบฐานข้อมูล log และกฎทั้งหมดของเครื่องนี้ (ProgramData) ด้วย - ย้อนกลับไม่ได้"/>
+            </CheckBox>
+
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="12" Margin="0,8,0,0"/>
+        </StackPanel>
+
+        <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+            <Button x:Name="CancelButton" Content="ยกเลิก" Width="90" Height="30" Margin="0,0,8,0" Click="CancelButton_Click"/>
+            <Button x:Name="ActionButton" Content="ถอนการติดตั้ง" Width="130" Height="30" Style="{StaticResource DangerActionButton}" Click="ActionButton_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

@@ -1,0 +1,58 @@
+@page "/session-expired"
+@attribute [AllowAnonymous]
+@layout OnionProcOparetor.OnlineConsole.Components.Layout.AuthLayout
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthState
+
+<PageTitle>เซสชันหมดอายุ - OnionProcOparetor Online Console</PageTitle>
+
+@* M0-2 (2026-11-10) wireframe m0-expired แบบเต็มหน้า (มือถือ): ขึ้นเมื่อ Server ตอบ 401 - ล็อกอินใหม่ด้วยบัญชีเดิม
+   แล้วกลับหน้าเดิม · "เข้าด้วยบัญชีอื่น" = หน้าล็อกอินปกติ · ฟอร์มเป็น <form> ธรรมดา (SignInAsync ต้องใช้ response จริง) *@
+<div class="auth-page">
+    <div class="card auth-card">
+        <div class="auth-brand">
+            <img src="img/logo-128.png" alt="OnionProcOparetor" />
+            <div>
+                <h1 class="heading1">เซสชันหมดอายุ</h1>
+                <div class="caption">เข้าสู่ระบบใหม่เพื่อทำงานต่อ</div>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(Error))
+        {
+            <div class="error-text">@Error</div>
+        }
+
+        <form method="post" action="/auth/login">
+            <AntiforgeryToken />
+            <input type="hidden" name="returnUrl" value="@ReturnUrl" />
+            <input type="hidden" name="from" value="session-expired" />
+            <div class="form-row">
+                <label for="username">Username</label>
+                <input type="text" id="username" name="username" value="@_username" readonly="@(_username.Length > 0)" />
+            </div>
+            <div class="form-row">
+                <label for="password">Password</label>
+                <input type="password" id="password" name="password" autocomplete="current-password" required autofocus />
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%">เข้าสู่ระบบ</button>
+        </form>
+
+        <div class="caption" style="margin-top:1rem">
+            <a href="/login">เข้าด้วยบัญชีอื่น</a>
+        </div>
+    </div>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] [Parameter] public string? Error { get; set; }
+    [SupplyParameterFromQuery] [Parameter] public string? ReturnUrl { get; set; }
+
+    private string _username = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // ชื่อบัญชีเดิมมาจาก auth cookie (ยังอยู่แม้ token ของ Server ตายแล้ว) - ไม่มี cookie = ไม่มีชื่อ ให้ไปหน้าล็อกอินปกติ
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        _username = user.Identity?.IsAuthenticated == true ? user.Identity.Name ?? string.Empty : string.Empty;
+    }
+}

@@ -1,0 +1,22 @@
+<UserControl x:Class="OnionProcOparetor.ExamShell.Views.DotBackdrop"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             IsHitTestVisible="False">
+    <!-- P2-E3: พื้นหลังจุดเรียงแบบตารางเดียวกับจอ sign-in นักเรียน (StudentLoginWindow ของ AgentTray) -->
+    <Rectangle>
+        <Rectangle.Fill>
+            <DrawingBrush TileMode="Tile" Viewport="0,0,20,20" ViewportUnits="Absolute" Viewbox="0,0,20,20" ViewboxUnits="Absolute">
+                <DrawingBrush.Drawing>
+                    <GeometryDrawing>
+                        <GeometryDrawing.Brush>
+                            <SolidColorBrush Color="{DynamicResource Color.Border.Default}"/>
+                        </GeometryDrawing.Brush>
+                        <GeometryDrawing.Geometry>
+                            <EllipseGeometry Center="10,10" RadiusX="1.2" RadiusY="1.2"/>
+                        </GeometryDrawing.Geometry>
+                    </GeometryDrawing>
+                </DrawingBrush.Drawing>
+            </DrawingBrush>
+        </Rectangle.Fill>
+    </Rectangle>
+</UserControl>

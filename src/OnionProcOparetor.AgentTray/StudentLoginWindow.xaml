@@ -1,0 +1,166 @@
+<Window x:Class="OnionProcOparetor.AgentTray.StudentLoginWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI"
+        Title="เข้าสู่ระบบ"
+        WindowStyle="None"
+        WindowState="Maximized"
+        Topmost="True"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Style="{StaticResource AppWindowStyle}">
+    <!--
+        จอล็อกอินนักเรียน (WP3-3, 2026-10-31) - ตาม wireframe docs/wireframes/st-login.dc.html และ
+        st-login-states.dc.html การ์ดลอยแบ่งสองฝั่ง: ซ้ายภาพ Assets\LoginHero.png + ข้อความจากหน้าตั้งค่า
+        ขวาฟอร์ม (สลับเนื้อหาตาม FormState - ดู .xaml.cs) พื้นหลังจุดเรียงแบบตาราง (DrawingBrush ก๊อปจาก
+        Console/MainWindow.xaml โครงสร้างเป๊ะๆ ตามที่ roadmap สั่ง เปลี่ยนแค่ brush key เป็นของ AgentTray
+        เอง เพราะ AgentTray ไม่มี DynamicResource ธีมมืด/สว่างแบบ Console)
+
+        ต่างจาก LockScreenWindow: ไม่มี keyboard/mouse hook เลย (นักเรียนต้องพิมพ์ในฟอร์มได้ปกติ) กัน
+        แค่ Alt+F4/ปิดหน้าต่างผ่าน WPF (OnClosing cancel ใน .xaml.cs) - เป็น soft gate ระดับแอปตามที่
+        docs/roadmap.md ระบุไว้ ("ล็อกอินที่ระดับแอปบนจอล็อกของ AgentTray" ไม่ใช่ OS-level lock)
+    -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ==================== พื้นหลังจุดเรียงแบบตาราง (Grid.RowSpan="3" ให้คลุมทั้งหน้าต่าง) ==================== -->
+        <Rectangle Grid.RowSpan="3" IsHitTestVisible="False">
+            <Rectangle.Fill>
+                <DrawingBrush TileMode="Tile" Viewport="0,0,20,20" ViewportUnits="Absolute"
+                              Viewbox="0,0,20,20" ViewboxUnits="Absolute">
+                    <DrawingBrush.Drawing>
+                        <GeometryDrawing>
+                            <GeometryDrawing.Brush>
+                                <SolidColorBrush Color="{DynamicResource Color.Border.Default}"/>
+                            </GeometryDrawing.Brush>
+                            <GeometryDrawing.Geometry>
+                                <EllipseGeometry Center="10,10" RadiusX="1.2" RadiusY="1.2"/>
+                            </GeometryDrawing.Geometry>
+                        </GeometryDrawing>
+                    </DrawingBrush.Drawing>
+                </DrawingBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <!-- ==================== แถบหัว ==================== -->
+        <Grid Grid.Row="0" Margin="28,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="RoomHeaderText" Grid.Column="0" Text="ห้องปฏิบัติการคอมพิวเตอร์" FontSize="13"/>
+            <TextBlock x:Name="ClockText" Grid.Column="1" Text="" FontSize="13"/>
+        </Grid>
+
+        <!-- ==================== การ์ดล็อกอิน ====================
+             UI-6 (2026-11-03): การ์ดเหลือ 75% ของเดิมทั้งกว้างและสูง (860x480 -> 645x360) ตามที่ roadmap
+             สั่ง (ด้วยกฎเดียวกับ Console/MainWindow.xaml) - ลดคอลัมน์ภาพ ระยะขอบ ช่องว่าง และ chrome ของ
+             ตัวควบคุม (ความสูงปุ่ม/padding กล่องข้อความ) แต่ไม่แตะขนาดตัวอักษร (FontSize ทุกจุดเท่าเดิม) และ
+             ห้ามแก้ดีไซน์ของจอนักเรียน/ภาพ LoginHero -->
+        <!-- P2-T1 (Pilot 2 ข้อ 8): เงาแยกเป็น Border ด้านหลังการ์ด - เดิม DropShadowEffect อยู่บนการ์ดเอง ทำให้
+             WPF เรนเดอร์ข้อความทั้งการ์ดผ่าน bitmap ของ effect แล้วตัวหนังสือเบลอ (IsHitTestVisible=False กันรับคลิก) -->
+        <Border Grid.Row="1" Width="645" Height="360" CornerRadius="14" IsHitTestVisible="False"
+                HorizontalAlignment="Center" VerticalAlignment="Center"
+                Background="{DynamicResource Brush.Background.Card}">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="36" ShadowDepth="10" Direction="270" Opacity="0.24" Color="Black"/>
+            </Border.Effect>
+        </Border>
+        <Border x:Name="LoginCard" Grid.Row="1" Width="645" Height="360" CornerRadius="14"
+                HorizontalAlignment="Center" VerticalAlignment="Center"
+                Background="{DynamicResource Brush.Background.Card}"
+                BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="1">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="255"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- ==================== ซ้าย: ภาพ + ข้อความจากหน้าตั้งค่า ==================== -->
+                <Border Grid.Column="0" Background="{DynamicResource Brush.Accent.Default}">
+                    <Border.Clip>
+                        <RectangleGeometry RadiusX="14" RadiusY="14" Rect="0,0,255,360"/>
+                    </Border.Clip>
+                    <Grid>
+                        <Image x:Name="HeroImage" Stretch="UniformToFill"/>
+                        <!-- แถบไล่สีเข้มด้านล่าง: ภาพที่โรงเรียนใส่มาเองอาจมีตัวหนังสือหรือส่วนสว่างตรงนี้
+                             (ภาพตัวอย่างมีชื่อแอปพิมพ์อยู่ในภาพ) ข้อความจากหน้าตั้งค่าต้องอ่านออกเสมอ -->
+                        <Border VerticalAlignment="Bottom" Padding="15,27,15,15">
+                            <Border.Background>
+                                <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                    <GradientStop Color="#00000000" Offset="0"/>
+                                    <GradientStop Color="#CC000000" Offset="0.45"/>
+                                    <GradientStop Color="#E6000000" Offset="1"/>
+                                </LinearGradientBrush>
+                            </Border.Background>
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Text, ElementName=LoginScreenMessageText}" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <TextBlock x:Name="LoginScreenMessageText" Text="" FontSize="12"
+                                       Foreground="White" TextWrapping="Wrap"/>
+                        </Border>
+                    </Grid>
+                </Border>
+
+                <!-- ==================== ขวา: ฟอร์มล็อกอิน (UserControl ใช้ซ้ำ UI-10) ====================
+                     โค้ดฟอร์มทั้งหมดย้ายไป OnionProcOparetor.UI/Controls/StudentLoginForm เพื่อให้ Exam Shell ใช้ซ้ำ
+                     หน้าต่างนี้เหลือแค่ต่อ event เข้ากับ StudentApiClient (ดู .xaml.cs) · เส้นสีเน้น 4px ด้านบนตาม wireframe
+                     Margin บนล่างกันเนื้อหาเบียดขอบโค้งของการ์ด -->
+                <Border Grid.Column="1" BorderBrush="{DynamicResource Brush.Accent.Default}" BorderThickness="0,4,0,0"
+                        CornerRadius="0,14,14,0">
+                    <ui:StudentLoginForm x:Name="Form" Margin="30,12,30,16"
+                                         LoginRequested="Form_LoginRequested"
+                                         ForceLoginRequested="Form_ForceLoginRequested"
+                                         SavePasswordRequested="Form_SavePasswordRequested"
+                                         StaffSessionRequested="Form_StaffSessionRequested"
+                                         EmergencyCodeRequested="Form_EmergencyCodeRequested"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- ==================== แถบล่าง: ปุ่มปิดเครื่อง/รีสตาร์ท (ใครก็กดได้ - ไม่มีตอนครูล็อก) ==================== -->
+        <!-- P2-T2 (wireframe st-login): ConnectionBar เต็มความกว้างขอบล่าง + ปุ่มปิดเครื่อง/รีสตาร์ทอยู่ฝั่งขวาของแถบเดียวกัน
+             (ปุ่มเป็นพี่น้องของแถบ ไม่ใช่ลูก - กดปุ่มไม่เปิดกล่องรายละเอียด) -->
+        <Grid Grid.Row="2" Height="44">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <ui:ConnectionBar x:Name="ConnBar" Grid.Column="0" Height="44"/>
+            <!-- พื้นหลังตามสถานะของแถบ (เชื่อมต่อ = พื้นการ์ด · กำลังเชื่อมต่อ = พื้นเตือน) ให้ต่อกับแถบเป็นผืนเดียว -->
+            <Border Grid.Column="1" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,1,0,0">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="Background" Value="{DynamicResource Brush.Badge.Warning.Background}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsConnectedShown, ElementName=ConnBar}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Brush.Background.Card}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+            </Border>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,16,0">
+                <Button x:Name="ShutdownButton" Height="32" Padding="12,0"
+                        Style="{StaticResource ButtonSecondary}" Margin="0,0,8,0" Click="ShutdownButton_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:IconPresenter Icon="power" IconSize="16" VerticalAlignment="Center"/>
+                        <TextBlock Text="ปิดเครื่อง" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="RestartButton" Content="รีสตาร์ท" Height="32" Padding="12,0"
+                        Style="{StaticResource ButtonSecondary}" Click="RestartButton_Click"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

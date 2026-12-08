@@ -1,0 +1,64 @@
+﻿<Window x:Class="OnionProcOparetor.Console.TrustCertificateWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI"
+        xmlns:appctl="clr-namespace:OnionProcOparetor.Console.Controls"
+        Title="Certificate ของ Server"
+        SizeToContent="WidthAndHeight"
+        MaxHeight="760"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        Icon="/Theme/icon.ico"
+        Style="{StaticResource AppDialogWindow}">
+    <!-- WP1b - flow "ไว้ใจ certificate นี้" ตอนต่อ HTTPS ครั้งแรกกับ Server ที่ยังไม่รู้จัก (ดู
+         Services/ServerCertificatePinning.cs) มี 2 โหมดคุมด้วย IsChanged:
+           - เจอครั้งแรก (ปกติ): แสดง thumbprint ให้เทียบกับที่ Server โชว์ แล้วกดไว้ใจได้ทันที
+           - cert เปลี่ยนจากที่เคย pin ไว้ (อันตรายกว่า): แถบแดงเตือน + ต้องติ๊กยืนยันก่อนปุ่มไว้ใจจะกดได้
+         P2-C1: ใช้ DialogShell (กลาง 520) แทน Grid ปุ่มซ้อนกัน -->
+    <controls:DialogShell x:Name="Shell" Width="520">
+        <StackPanel>
+            <!-- แถบเตือนสีแดง - โชว์เฉพาะตอน IsChanged=true (ดู .xaml.cs) -->
+            <Border x:Name="ChangedWarningBanner" CornerRadius="8" Padding="12" Margin="0,0,0,12"
+                    Background="{DynamicResource Brush.Danger.Fill}"
+                    BorderBrush="{DynamicResource Brush.Danger.Default}" BorderThickness="1"
+                    Visibility="Collapsed">
+                <!-- Brush.Text.OnAccent: อ่านได้บนพื้น Danger.Fill ทั้งสองธีม (Danger.Dark = Danger.Fill ในธีมมืด) -->
+                <TextBlock Text="Certificate ที่เจอตอนนี้ไม่ตรงกับที่เคย &quot;ไว้ใจ&quot; ไว้ก่อนสำหรับ Server ตัวนี้ อาจเป็นเพราะ Server สร้าง certificate ใหม่/ย้ายเครื่อง หรืออาจมีคนพยายามปลอมตัวเป็น Server - ตรวจสอบกับผู้ดูแลระบบก่อนกดไว้ใจ"
+                           TextWrapping="Wrap" FontSize="12"
+                           Foreground="{DynamicResource Brush.Text.OnAccent}"/>
+            </Border>
+
+            <Border Style="{StaticResource CardFill}">
+                <StackPanel>
+                    <TextBlock Text="SERVER" Style="{StaticResource Label}" Margin="0,0,0,2"/>
+                    <TextBlock x:Name="HostText" Style="{StaticResource Body}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+
+                    <TextBlock Text="THUMBPRINT (เทียบกับที่ Server แสดง)" Style="{StaticResource Label}" Margin="0,0,0,2"/>
+                    <TextBlock x:Name="ThumbprintText" Style="{StaticResource Body}" FontFamily="Consolas" Margin="0,0,0,10" TextWrapping="Wrap"/>
+
+                    <StackPanel x:Name="PreviousThumbprintPanel" Visibility="Collapsed" Margin="0,0,0,10">
+                        <TextBlock Text="THUMBPRINT เดิมที่เคยไว้ใจไว้" Style="{StaticResource Label}" Margin="0,0,0,2"/>
+                        <TextBlock x:Name="PreviousThumbprintText" Style="{StaticResource Caption}" FontFamily="Consolas" TextWrapping="Wrap"/>
+                    </StackPanel>
+
+                    <TextBlock Text="ออกให้ / ผู้ออก" Style="{StaticResource Label}" Margin="0,0,0,2"/>
+                    <TextBlock x:Name="SubjectText" Style="{StaticResource Caption}" Margin="0,0,0,2" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="IssuerText" Style="{StaticResource Caption}" Margin="0,0,0,10" TextWrapping="Wrap"/>
+
+                    <TextBlock Text="หมดอายุ" Style="{StaticResource Label}" Margin="0,0,0,2"/>
+                    <TextBlock x:Name="ExpiresText" Style="{StaticResource Caption}"/>
+                </StackPanel>
+            </Border>
+
+            <!-- ติ๊กยืนยันเฉพาะโหมด IsChanged - ปกติซ่อนไว้และไม่บังคับ -->
+            <CheckBox x:Name="VerifiedCheckBox" Content="ฉันตรวจสอบ thumbprint นี้กับผู้ดูแลระบบแล้ว"
+                      Margin="0,14,0,0" Visibility="Collapsed" Checked="VerifiedCheckBox_CheckedChanged" Unchecked="VerifiedCheckBox_CheckedChanged"/>
+
+            <TextBlock x:Name="StatusText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,12,0,0"/>
+        </StackPanel>
+        <controls:DialogShell.Buttons>
+            <Button Content="ยกเลิก" controls:DialogShell.Role="Secondary" Click="CancelButton_Click"/>
+            <Button x:Name="TrustButton" Content="ไว้ใจ certificate นี้" controls:DialogShell.Role="Primary" Click="TrustButton_Click"/>
+        </controls:DialogShell.Buttons>
+    </controls:DialogShell>
+</Window>

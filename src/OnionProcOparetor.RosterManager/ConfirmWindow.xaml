@@ -1,0 +1,21 @@
+<Window x:Class="OnionProcOparetor.RosterManager.ConfirmWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI"
+        Title="ยืนยัน"
+        SizeToContent="WidthAndHeight"
+        WindowStartupLocation="CenterOwner"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Icon="/Theme/icon.ico"
+        Style="{StaticResource AppDialogWindow}">
+    <!-- P2-R2a: ใช้ DialogShell เดียวกับ Console (r14) · ปุ่มยืนยันบอก "การกระทำ" ไม่ใช่ "ยืนยัน" เฉยๆ ·
+         คำสั่งอันตราย (ปิดใช้งาน/ลบ) = ปุ่มแดงและไม่เป็นปุ่ม default (Enter ไม่ทำงาน) -->
+    <ui:DialogShell x:Name="Shell" Width="420">
+        <TextBlock x:Name="MessageText" Style="{StaticResource Caption}" FontSize="13" TextWrapping="Wrap" HorizontalAlignment="Left"/>
+        <ui:DialogShell.Buttons>
+            <Button x:Name="CancelButton" Content="ยกเลิก" ui:DialogShell.Role="Secondary" IsCancel="True" Click="CancelButton_Click"/>
+            <Button x:Name="ConfirmButton" Content="ยืนยัน" ui:DialogShell.Role="Primary" IsDefault="True" Click="ConfirmButton_Click"/>
+        </ui:DialogShell.Buttons>
+    </ui:DialogShell>
+</Window>

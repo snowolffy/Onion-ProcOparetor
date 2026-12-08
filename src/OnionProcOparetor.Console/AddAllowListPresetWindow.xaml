@@ -1,0 +1,18 @@
+﻿<UserControl x:Class="OnionProcOparetor.Console.AddAllowListPresetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI">
+    <!-- "+ ชุดใหม่" ของ Website Control › Allow-list (WP2-2) - ขอชื่อชุดอย่างเดียว · P2-C1: ใช้ DialogShell -->
+    <controls:DialogShell x:Name="Shell" ShowFrame="True" Width="420" Title="ชุด Allow-list ใหม่">
+        <StackPanel>
+            <TextBlock Text="ชื่อชุด" Style="{StaticResource Label}" Margin="0,0,0,6"/>
+            <TextBox x:Name="NameInputBox" Style="{StaticResource RoundedTextBox}"/>
+            <TextBlock x:Name="StatusText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+        </StackPanel>
+        <controls:DialogShell.Buttons>
+            <Button Content="ยกเลิก" controls:DialogShell.Role="Secondary" Click="CancelButton_Click"/>
+            <Button Content="สร้างชุด" controls:DialogShell.Role="Primary"
+                    Click="CreateButton_Click" controls:DialogHost.IsDefaultButton="True"/>
+        </controls:DialogShell.Buttons>
+    </controls:DialogShell>
+</UserControl>

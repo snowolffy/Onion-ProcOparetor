@@ -1,0 +1,598 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  WiX v5 - Server + Console installer only (teacher/admin machine). Split out of the old single
+  3-mode OnionProcOparetor.wxs (2026-08-10, "Stable 1" item 1). Keeps the original product's
+  UpgradeCode/ProductCode identity and INSTALLFOLDER ("Onion ProcOparetor") since this is the
+  closest successor to the old default Mode A - see installer/OnionProcOparetor.Agent.wxs for the
+  Client Agent counterpart (fresh identity there: Mode C/Client Agent installs were already
+  broken by the ADDLOCAL-snapshot bug this split fixes, so there's no working deployment to
+  preserve an upgrade path for). No MODE property, no ModeDlg, no Level/Condition dance - this
+  product only ever installs Server + Console, and has no interactive wizard pages of its own.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util"
+     xmlns:fire="http://wixtoolset.org/schemas/v4/wxs/firewall"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <?ifndef PublishDir?>
+  <?define PublishDir="..\publish"?>
+  <?endif?>
+
+  <Package Name="Onion ProcOparetor"
+            Manufacturer="OnionProcOparetor"
+            Version="1.2.7.0"
+            UpgradeCode="8C2D41E6-5A6D-4D1A-95E2-FB74C37A6E5A"
+            Scope="perMachine"
+            InstallerVersion="500"
+            Codepage="874">
+
+    <SummaryInformation Keywords="Installer" Description="Onion ProcOparetor Server + Console Setup" />
+    <!-- ดู installer\OnionProcOparetor.Agent.wxs's comment เดียวกันนี้สำหรับเหตุผลเต็ม - บั๊กเดียวกัน
+         (Version ไม่เคย bump ทำให้ MajorUpgrade ไม่ trigger เพราะ AllowSameVersionUpgrades default เป็น
+         "no") กระทบทั้ง 2 product เหมือนกัน แก้ด้วยวิธีเดียวกัน -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." AllowSameVersionUpgrades="yes" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- ==================== Branding ==================== -->
+    <Icon Id="AppIcon.ico" SourceFile="Assets\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <!-- ขอกลับไปใช้ banner/dialog bitmap ค่า default ของ WiX เองก่อน - เหตุผลเดียวกับ Agent product's
+         comment (ดู OnionProcOparetor.Agent.wxs) -->
+    <!-- <WixVariable Id="WixUIBannerBmp" Value="Assets\banner.bmp" /> -->
+    <!-- <WixVariable Id="WixUIDialogBmp" Value="Assets\dialog.bmp" /> -->
+
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Onion ProcOparetor Console" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="The Onion Core Service is now running as a Windows Service; use the Console shortcut to sign in." />
+
+    <!-- ปุ่ม "Launch ... Console" ที่หน้าสุดท้าย เดิมเป็น checkbox ที่ติ๊กแล้วไม่เกิดอะไรขึ้นเลย
+         (WixUI ต้องมี DoAction ผูกที่ปุ่ม Finish เอง ซึ่งไม่เคยมี) - ผูกให้จริงตอนนี้ พร้อมกับที่
+         ต้องซ่อนมันอยู่แล้วเมื่อครูเลือกไม่ลง Console (ดู ControlEvent ที่ ComponentsDlg)
+         Impersonate="yes" เพื่อให้ Console เปิดขึ้นในสิทธิ์ของผู้ใช้ ไม่ใช่สิทธิ์ยกระดับของ msiexec -->
+    <Property Id="WixShellExecTarget" Value="[#ConsoleExeFile]" />
+    <CustomAction Id="LaunchConsole" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixShellExec"
+                  Impersonate="yes" Return="ignore" />
+
+    <!-- ซ่อน ARP entry อัตโนมัติของ MSI เอง ใช้ synthetic ARP entry ของเราเอง
+         (UninstallArpEntryComponent ข้างล่าง) แทน ที่ชี้ไปที่ OnionProcOparetor.UninstallHelper.exe
+         ก่อน (โชว์ popup ได้จริงเพราะถูก Explorer เรียกตรงๆ) แล้วค่อยยิง msiexec /x {ProductCode}
+         ตัวจริงต่อเบื้องหลังเอง - [ProductCode] เดิมยังใช้งานได้ปกติสำหรับ msiexec /x โดยตรง -->
+    <Property Id="ARPSYSTEMCOMPONENT" Value="1" />
+
+    <!-- Optional data wipe, gated purely on the DELETEDATA property (msiexec /x ... DELETEDATA=1)
+         - no interactive prompt (MSI uninstalls run at UILevel=3/no desktop access). Default
+         (DELETEDATA unset) keeps data, for a later reinstall. No uninstall-password gate on this
+         product - that machinery (UNINSTPWD/CheckUninstallPasswordHeadless/UNINSTALLAUTHFLAG) is
+         Agent-only (lab machines share one admin account); this is the teacher/admin machine, and
+         once UninstallPwdDlg doesn't exist here, nothing would ever set a password anyway. -->
+    <Property Id="DELETEDATA" Secure="yes" />
+
+    <!-- ==================== เลือกว่าจะลงอะไร (2026-08-31) ====================
+         ค่าเริ่มต้นติ๊กทั้งคู่ = พฤติกรรมเดิมทุกประการสำหรับคนที่กด Next รวด
+         Secure="yes" เพื่อให้ส่งผ่าน command line ได้ตอน silent install:
+             msiexec /i ... /qn INSTALLSERVER=0 INSTALLCONSOLE=1
+         (หรือจะใช้ ADDLOCAL=SharedFeature,ConsoleFeature ตรงๆ แบบ MSI มาตรฐานก็ได้เหมือนกัน) -->
+    <Property Id="INSTALLSERVER" Value="1" Secure="yes" />
+    <Property Id="INSTALLCONSOLE" Value="1" Secure="yes" />
+    <!-- Online Console (2026-09-20) - ต่างจากสองตัวบน: default "0" (ไม่ติ๊ก) ไม่ใช่ "1" เพราะเป็น
+         ความสามารถใหม่ที่มี dependency ภายนอก (ต้องมี Tailscale ติดตั้ง+เชื่อมต่ออยู่แล้ว) เครื่องที่
+         อัปเกรดมาไม่ควรจู่ๆ ได้ service ใหม่ที่ตัวเองไม่ได้ขอ ต้องเลือกเอง (opt-in) เสมอไม่ว่าจะติดตั้ง
+         ใหม่หรืออัปเกรดก็ตาม -->
+    <Property Id="INSTALLONLINECONSOLE" Value="0" Secure="yes" />
+    <!-- Roster Manager (WP3-2, 2026-10-31) - โปรแกรม WPF แยกสำหรับจัดการรายชื่อ/บัญชีนักเรียน ต่อ
+         Server เครื่องไหนก็ได้ (เหมือน Console ไม่ต้องรันเครื่องเดียวกับ Server) default "0" (ไม่ติ๊ก)
+         เพราะส่วนใหญ่ไม่ต้องใช้ทุกเครื่องที่ลง Console ไว้ (ครูทั่วไปไม่ได้จัดการบัญชีนักเรียน) -->
+    <Property Id="INSTALLROSTERMANAGER" Value="0" Secure="yes" />
+
+    <!-- อ่านว่าคราวก่อนลงอะไรไว้ เพื่อ pre-ติ๊กให้ตรงตอน upgrade
+         สำคัญ: MajorUpgrade ของ product นี้เป็นแบบถอนเก่า-ลงใหม่ ถ้าไม่มีตรงนี้ การอัปเกรดเครื่องที่
+         ลงแค่ Console ไว้จะกลับไปติ๊กทั้งคู่ตาม default แล้วแอบยัด Server กลับมาให้เงียบๆ ซึ่งเป็น
+         ปัญหาเดิมที่ฟีเจอร์นี้ตั้งใจแก้พอดี - AppSearch รันก่อนที่ของเก่าจะถูกถอน จึงยังอ่านเจอ -->
+    <Property Id="PREV_SERVER">
+      <RegistrySearch Id="PrevServerSearch" Root="HKLM" Key="Software\OnionProcOparetor\Install"
+                      Name="ServerInstalled" Type="raw" />
+    </Property>
+    <Property Id="PREV_CONSOLE">
+      <RegistrySearch Id="PrevConsoleSearch" Root="HKLM" Key="Software\OnionProcOparetor\Install"
+                      Name="ConsoleInstalled" Type="raw" />
+    </Property>
+    <!-- ไม่มี build ไหนก่อนหน้านี้เคยเขียนค่านี้เลย (ฟีเจอร์เพิ่งมี) - จึงว่างเปล่าเสมอสำหรับเครื่อง
+         อัปเกรดทุกเครื่อง ซึ่งตรงกับที่ต้องการพอดี (ดู INSTALLONLINECONSOLE ด้านบน - default "0" อยู่แล้ว
+         SetProperty ด้านล่างแค่ตอกย้ำให้ชัดเจน ไม่ได้เปลี่ยนพฤติกรรม) -->
+    <Property Id="PREV_ONLINECONSOLE">
+      <RegistrySearch Id="PrevOnlineConsoleSearch" Root="HKLM" Key="Software\OnionProcOparetor\Install"
+                      Name="OnlineConsoleInstalled" Type="raw" />
+    </Property>
+    <!-- Roster Manager (WP3-2) - ไม่มี build ไหนก่อนหน้านี้เคยเขียนค่านี้เลย (ฟีเจอร์เพิ่งมี) จึงว่างเปล่า
+         เสมอสำหรับเครื่องอัปเกรดทุกเครื่อง ตรงกับ INSTALLROSTERMANAGER default "0" ด้านบนพอดี (pattern
+         เดียวกับ PREV_ONLINECONSOLE ตอนเพิ่ม Online Console) -->
+    <Property Id="PREV_ROSTERMANAGER">
+      <RegistrySearch Id="PrevRosterManagerSearch" Root="HKLM" Key="Software\OnionProcOparetor\Install"
+                      Name="RosterManagerInstalled" Type="raw" />
+    </Property>
+    <!-- ตัวชี้ว่า "เวอร์ชันที่ติดตั้งอยู่รู้จักการเลือก feature แล้ว" (ดู UninstallArpEntryComponent)
+         ต้องใช้ตัวนี้ ไม่ใช่ ARP DisplayName ที่ build เก่าก็มี - ไม่งั้นการอัปเกรดครั้งแรกจากทุก
+         เครื่องที่ลงอยู่ตอนนี้จะติ๊กออกทั้งสองช่องแล้วกลายเป็นไม่ติดตั้งอะไรเลย -->
+    <Property Id="PREV_LAYOUT">
+      <RegistrySearch Id="PrevLayoutSearch" Root="HKLM" Key="Software\OnionProcOparetor\Install"
+                      Name="FeatureSelectionSupported" Type="raw" />
+    </Property>
+
+    <!-- ติ๊กออกเฉพาะเมื่อ "เคยลงด้วย build ที่เลือก feature ได้ และตอนนั้นไม่ได้เลือกฝั่งนี้"
+         อัปเกรดจาก build เก่า (ไม่มี PREV_LAYOUT) จะตกไปใช้ default = ติ๊กทั้งคู่ ซึ่งตรงกับ
+         สิ่งที่เครื่องนั้นมีอยู่จริงพอดี เพราะ build เก่าลงทั้ง Server และ Console เสมอ -->
+    <SetProperty Id="INSTALLSERVER" Value="0" After="AppSearch" Sequence="ui"
+                 Condition="PREV_LAYOUT AND NOT PREV_SERVER" />
+    <SetProperty Id="INSTALLCONSOLE" Value="0" After="AppSearch" Sequence="ui"
+                 Condition="PREV_LAYOUT AND NOT PREV_CONSOLE" />
+    <SetProperty Id="INSTALLONLINECONSOLE" Value="0" After="AppSearch" Sequence="ui"
+                 Condition="PREV_LAYOUT AND NOT PREV_ONLINECONSOLE" />
+    <SetProperty Id="INSTALLROSTERMANAGER" Value="0" After="AppSearch" Sequence="ui"
+                 Condition="PREV_LAYOUT AND NOT PREV_ROSTERMANAGER" />
+
+    <!-- ==================== Directory layout ====================
+         Unchanged from before the split ("Onion ProcOparetor", not renamed) so this keeps
+         installing to the same place existing Server+Console deployments already use. -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Onion ProcOparetor">
+        <Directory Id="ServerDir" Name="Server" />
+        <Directory Id="ConsoleDir" Name="Console" />
+        <Directory Id="OnlineConsoleDir" Name="OnlineConsole" />
+        <Directory Id="RosterManagerDir" Name="RosterManager" />
+        <Directory Id="UninstallHelperDir" Name="UninstallHelper" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppProgramMenuFolder" Name="Onion ProcOparetor" />
+    </StandardDirectory>
+
+    <!-- ==================== Features (แยก 3 ตัว 2026-08-31) ====================
+         เดิมเป็น feature เดียวรวมทุกอย่าง ทำให้ "ลงแค่ Console" ไม่ได้เลย - เครื่องครูที่ต้องการแค่
+         หน้าจอควบคุมก็ได้ OnionCoreService ติดมาด้วยทุกครั้ง (พร้อม firewall rule เปิด port 8787
+         และ service ที่รันตลอดเวลาโดยไม่มีใครใช้) ซึ่งเป็นทั้งความสับสนและพื้นที่โจมตีที่ไม่จำเป็น
+
+         ===== ทำไมรอบนี้ปลอดภัยกว่าตอนที่เคยเลิกใช้ feature selection =====
+         ตอน 2026-08-10 เคยถอย MODE property + ModeDlg ออกเพราะเจอบั๊ก 2 ตัว (ดู docs/architecture.md)
+         ทั้งคู่มาจากการ "อนุมาน" feature state จาก property ผ่าน <Level> Condition:
+           1. ADDLOCAL snapshot ผิดจังหวะตอน wizard
+           2. REMOVE="ALL" หายไปจาก Level Condition ตอน uninstall จน uninstall ไม่ลบอะไรเลย
+         รอบนี้จึง **ไม่ใช้ <Level> Condition แม้แต่ที่เดียว** - ทุก feature Level="1" คงที่ตลอดชีวิต
+         การเลือกทำผ่าน ControlEvent AddLocal/Remove ที่ปุ่ม Next ของหน้าเลือก ซึ่งเป็นวิธีมาตรฐาน
+         ของ MSI เอง มีผลเฉพาะ InstallUISequence และไม่แตะ ExecuteSequence ตอน uninstall เลย
+
+         SharedFeature ต้องมีเสมอ (AllowAbsent="no") เพราะเป็น ARP entry + UninstallHelper -
+         ถ้าถอดออกได้จะเกิดสภาพ "ติดตั้งแล้วแต่ถอนไม่ได้" -->
+    <Feature Id="SharedFeature" Level="1" Display="hidden" AllowAbsent="no"
+             Title="Shared" Description="ตัวถอนโปรแกรมและรายการใน Add/Remove Programs (จำเป็นเสมอ)">
+      <ComponentGroupRef Id="UninstallHelperFiles" />
+      <ComponentRef Id="UninstallHelperExeComponent" />
+      <ComponentRef Id="UninstallArpEntryComponent" />
+    </Feature>
+
+    <Feature Id="ServerFeature" Level="1"
+             Title="Onion Core Service (Server)"
+             Description="ตัวเซิร์ฟเวอร์ที่เก็บกฎ สถานะ และ log ของทั้งห้อง รันเป็น Windows Service และเปิด port 8787 - ลงเครื่องเดียวในระบบก็พอ">
+      <ComponentGroupRef Id="ServerFiles" />
+      <ComponentRef Id="ServerExeComponent" />
+      <ComponentRef Id="RunSetupComponent" />
+    </Feature>
+
+    <Feature Id="ConsoleFeature" Level="1"
+             Title="Console (หน้าจอควบคุมของครู)"
+             Description="โปรแกรมที่ครูใช้ดูสถานะและสั่งงานเครื่องนักเรียน ต่อไปยัง Server เครื่องไหนก็ได้ - ลงได้หลายเครื่อง">
+      <ComponentGroupRef Id="ConsoleFiles" />
+      <ComponentRef Id="ConsoleExeComponent" />
+    </Feature>
+
+    <Feature Id="OnlineConsoleFeature" Level="1"
+             Title="Online Console (มือถือ/เว็บ ผ่าน Tailscale)"
+             Description="เว็บคอนโซลสำหรับดูสถานะและสั่งงานจากมือถือ/เบราว์เซอร์ผ่าน Tailscale เท่านั้น รันเป็น Windows Service บนเครื่องเดียวกับ Server และเปิด port 8788 - ต้องมี Tailscale ติดตั้ง+เชื่อมต่อ tailnet อยู่แล้วก่อน">
+      <ComponentGroupRef Id="OnlineConsoleFiles" />
+      <ComponentRef Id="OnlineConsoleExeComponent" />
+    </Feature>
+
+    <!-- Roster Manager (WP3-2, 2026-10-31) - โปรแกรม WPF แยกไม่มี service/firewall rule เป็นของตัวเอง
+         (ต่อ Server ผ่าน HTTP/HTTPS ปกติเหมือน Console) default ไม่ติ๊ก (ดู INSTALLROSTERMANAGER) -->
+    <Feature Id="RosterManagerFeature" Level="1"
+             Title="Roster Manager (จัดการรายชื่อนักเรียน)"
+             Description="โปรแกรมแยกสำหรับ Admin ใช้นำเข้า/จัดการบัญชีนักเรียน พิมพ์ใบรหัสผ่าน และเลื่อนชั้นปีการศึกษา - ต่อ Server เครื่องไหนก็ได้ ไม่ต้องลงเครื่องเดียวกับ Server">
+      <ComponentGroupRef Id="RosterManagerFiles" />
+      <ComponentRef Id="RosterManagerExeComponent" />
+    </Feature>
+
+    <!-- ==================== Harvested files ==================== -->
+    <ComponentGroup Id="ServerFiles" Directory="ServerDir">
+      <Files Include="$(var.PublishDir)\OnionProcOparetor.Server\**">
+        <Exclude Files="$(var.PublishDir)\OnionProcOparetor.Server\OnionProcOparetor.Server.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <ComponentGroup Id="ConsoleFiles" Directory="ConsoleDir">
+      <Files Include="$(var.PublishDir)\OnionProcOparetor.Console\**">
+        <Exclude Files="$(var.PublishDir)\OnionProcOparetor.Console\OnionProcOparetor.Console.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <ComponentGroup Id="OnlineConsoleFiles" Directory="OnlineConsoleDir">
+      <Files Include="$(var.PublishDir)\OnionProcOparetor.OnlineConsole\**">
+        <Exclude Files="$(var.PublishDir)\OnionProcOparetor.OnlineConsole\OnionProcOparetor.OnlineConsole.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <ComponentGroup Id="RosterManagerFiles" Directory="RosterManagerDir">
+      <Files Include="$(var.PublishDir)\OnionProcOparetor.RosterManager\**">
+        <Exclude Files="$(var.PublishDir)\OnionProcOparetor.RosterManager\OnionProcOparetor.RosterManager.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <ComponentGroup Id="UninstallHelperFiles" Directory="UninstallHelperDir">
+      <Files Include="$(var.PublishDir)\OnionProcOparetor.UninstallHelper\**">
+        <Exclude Files="$(var.PublishDir)\OnionProcOparetor.UninstallHelper\OnionProcOparetor.UninstallHelper.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <!-- ==================== Anchor components ====================
+         Server: OnionCoreService, started declaratively, + firewall rule for the SignalR/HTTP
+         port. -->
+    <Component Id="ServerExeComponent" Directory="ServerDir" Guid="*">
+      <File Id="ServerExeFile" Source="$(var.PublishDir)\OnionProcOparetor.Server\OnionProcOparetor.Server.exe" KeyPath="yes" />
+      <ServiceInstall Id="OnionCoreServiceInstall" Name="OnionCoreService" DisplayName="Onion Core Service"
+                       Type="ownProcess" Start="auto" ErrorControl="normal" />
+      <ServiceControl Id="OnionCoreServiceControl" Name="OnionCoreService" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      <!-- P2-S1 (Pilot 2 ข้อ 1): Profile="all" ระบุชัดทุกโปรไฟล์ รวม Public - LAN แล็บถูก Windows จัดเป็น Public
+           ถ้าไม่ระบุแล้วกฎไม่ครอบ Public Agent จะต่อ LAN ไม่ได้แล้วสลับไป Tailscale -->
+      <fire:FirewallException Id="ServerFirewallRule" Name="OnionProcOparetor Server" Port="8787" Protocol="tcp" Profile="all" Scope="any" />
+      <!-- WP1b (2026-10-30): เปิด port HTTPS (Server:HttpsPort ใน appsettings.json ดีฟอลต์ 8843) คู่กับ
+           port HTTP เดิมข้างบน - ต้องเป็น rule แยกเพราะ FirewallException ผูกกับ port เดียวต่อ element
+           ไม่รองรับ list/range ไม่ลบ rule 8787 ทิ้งเพราะ AllowHttp (WP1) ยังเปิดฟัง HTTP คู่กันไว้ช่วง
+           ย้ายระบบ (ดู docs/roadmap.md หัวข้อ "เครือข่ายและความปลอดภัย") -->
+      <fire:FirewallException Id="ServerHttpsFirewallRule" Name="OnionProcOparetor Server (HTTPS)" Port="8843" Protocol="tcp" Profile="all" Scope="any" />
+
+      <!-- ร่องรอยว่า "เครื่องนี้เลือกลง Server ไว้" - อยู่ใน component ของ Server เอง จึงมีอยู่ก็ต่อเมื่อ
+           feature นี้ถูกติดตั้งจริง และหายไปเองเมื่อถูกถอด ไม่ต้องมีโค้ดคอยดูแลให้ตรง
+           ใช้ตอน upgrade เพื่อ pre-ติ๊ก checkbox ให้ตรงกับของเดิม (ดู PREV_SERVER ด้านบน) -->
+      <RegistryValue Root="HKLM" Key="Software\OnionProcOparetor\Install" Name="ServerInstalled"
+                     Type="integer" Value="1" />
+    </Component>
+
+    <!-- Console: shortcut only, no service. -->
+    <Component Id="ConsoleExeComponent" Directory="ConsoleDir" Guid="*">
+      <File Id="ConsoleExeFile" Source="$(var.PublishDir)\OnionProcOparetor.Console\OnionProcOparetor.Console.exe" KeyPath="yes">
+        <Shortcut Id="ConsoleShortcut" Directory="AppProgramMenuFolder" Name="Onion ProcOparetor Console"
+                   WorkingDirectory="ConsoleDir" Advertise="no" Icon="AppIcon.ico" />
+      </File>
+      <RemoveFolder Id="RemoveAppProgramMenuFolder_Console" Directory="AppProgramMenuFolder" On="uninstall" />
+      <RegistryValue Root="HKLM" Key="Software\OnionProcOparetor\Install" Name="ConsoleInstalled"
+                     Type="integer" Value="1" />
+    </Component>
+
+    <!-- Online Console (2026-09-20): Windows Service, DisplayName/Description ตรงกับ
+         deploy\onlineconsole\install-service.ps1 (manual installer เดิมของ service เดียวกันนี้) เพื่อ
+         ให้เครื่องที่เคยลงด้วยสคริปต์นั้นมาก่อนเห็น service ตัวเดียวกัน (ชื่อ service "OnionOnlineConsole"
+         ตรงกัน replace ของเดิมได้พอดีถ้าเคยรันสคริปต์นั้นมาก่อน)
+
+         ไม่มี DelayedAutoStart: ลองแล้วจริง - WiX v5's <ServiceInstall> ไม่รับ attribute นี้ตรงๆ
+         (wix build error WIX0004 "unexpected attribute 'DelayedAutoStart'") ทั้งที่ตอน explore เจอ
+         string นี้ใน WixToolset.Data.dll ก็จริง แต่ไม่ได้ถูก expose ผ่าน attribute ตรงนี้ - ไม่ตามหา
+         syntax อื่นต่อ (เช่น util:ServiceConfig) เพราะไม่ใช่เกราะหลักอยู่แล้ว สองชั้นที่เหลือ (retry
+         ใน Program.cs ~60 วิ + sc.exe failure restart ด้านล่าง) รับมือ race กับ tailscaled ตอนบูตได้
+         พอแล้วโดยไม่ต้องพึ่งชั้นนี้ -->
+    <Component Id="OnlineConsoleExeComponent" Directory="OnlineConsoleDir" Guid="*">
+      <File Id="OnlineConsoleExeFile" Source="$(var.PublishDir)\OnionProcOparetor.OnlineConsole\OnionProcOparetor.OnlineConsole.exe" KeyPath="yes" />
+      <ServiceInstall Id="OnionOnlineConsoleServiceInstall" Name="OnionOnlineConsole"
+                       DisplayName="OnionProcOparetor Online Console"
+                       Description="Blazor web console for OnionProcOparetor, reachable only over the Tailscale tailnet."
+                       Type="ownProcess" Start="auto" ErrorControl="normal" />
+      <ServiceControl Id="OnionOnlineConsoleServiceControl" Name="OnionOnlineConsole" Start="install" Stop="both" Remove="uninstall" Wait="yes" />
+      <fire:FirewallException Id="OnlineConsoleFirewallRule" Name="OnionProcOparetor Online Console" Port="8788" Protocol="tcp" Profile="all" Scope="any" />
+
+      <RegistryValue Root="HKLM" Key="Software\OnionProcOparetor\Install" Name="OnlineConsoleInstalled"
+                     Type="integer" Value="1" />
+    </Component>
+
+    <!-- Roster Manager (WP3-2): shortcut only, no service - ต่อ Server ผ่าน HTTP/HTTPS ปกติเหมือน
+         Console ไม่ใช่ loopback proxy แบบ Online Console จึงไม่มี firewall rule ของตัวเอง -->
+    <Component Id="RosterManagerExeComponent" Directory="RosterManagerDir" Guid="*">
+      <File Id="RosterManagerExeFile" Source="$(var.PublishDir)\OnionProcOparetor.RosterManager\OnionProcOparetor.RosterManager.exe" KeyPath="yes">
+        <Shortcut Id="RosterManagerShortcut" Directory="AppProgramMenuFolder" Name="Onion ProcOparetor Roster Manager"
+                   WorkingDirectory="RosterManagerDir" Advertise="no" Icon="AppIcon.ico" />
+      </File>
+      <RemoveFolder Id="RemoveAppProgramMenuFolder_RosterManager" Directory="AppProgramMenuFolder" On="uninstall" />
+      <RegistryValue Root="HKLM" Key="Software\OnionProcOparetor\Install" Name="RosterManagerInstalled"
+                     Type="integer" Value="1" />
+    </Component>
+
+    <!-- Add/Remove Programs launches this .exe directly (see UninstallArpEntryComponent below) -
+         it shows a real confirm/delete-data prompt then shells out to the real msiexec /x
+         [ProductCode] itself. Same generic .exe as the Agent product's copy - it takes ProductCode
+         as a command-line arg and resolves guard/flag/install paths relative to its own install
+         location, so no per-product code or build variant is needed. This product never writes a
+         guard file (no UninstallPwdDlg here), so the helper's password panel simply never shows. -->
+    <Component Id="UninstallHelperExeComponent" Directory="UninstallHelperDir" Guid="*">
+      <File Id="UninstallHelperExeFile" Source="$(var.PublishDir)\OnionProcOparetor.UninstallHelper\OnionProcOparetor.UninstallHelper.exe" KeyPath="yes" />
+    </Component>
+
+    <!-- Synthetic ARP entry - unchanged registry key name ("...\Uninstall\OnionProcOparetor")
+         from before the split. The Agent product below uses a distinct
+         "...\Uninstall\OnionProcOparetorAgent" key so both products' entries show up side by side
+         in Add/Remove Programs without one overwriting the other. -->
+    <Component Id="UninstallArpEntryComponent" Directory="INSTALLFOLDER" Guid="8C2D41E6-5A6D-4D1A-95E2-FB74C37A6E71">
+      <!-- ธงบอกว่า "เวอร์ชันที่ติดตั้งอยู่รู้จักการเลือก feature" - อยู่ใน SharedFeature ซึ่งติดตั้ง
+           เสมอ จึงมีค่าก็ต่อเมื่อเครื่องนี้เคยลงด้วย build ตั้งแต่ 2026-08-31 เป็นต้นไป
+
+           จำเป็นเพราะ PREV_SERVER/PREV_CONSOLE ที่ว่างเปล่ามีได้ 2 ความหมายที่ต่างกันสุดขั้ว:
+             (ก) เคยลงด้วย build เก่าที่ยังไม่มี marker เลย  -> ต้องติ๊กทั้งคู่ตาม default
+             (ข) เคยลงด้วย build ใหม่แต่ไม่ได้เลือกฝั่งนั้น -> ต้องไม่ติ๊ก
+           ถ้าใช้ ARP DisplayName เป็นตัวตัดสิน (ซึ่ง build เก่าก็มี) จะแยก 2 กรณีนี้ไม่ออก แล้ว
+           การอัปเกรดครั้งแรกจากทุกเครื่องที่ลงอยู่ตอนนี้จะติ๊กออกทั้งสองช่อง = ไม่ได้ติดตั้งอะไรเลย -->
+      <RegistryValue Root="HKLM" Key="Software\OnionProcOparetor\Install"
+                     Name="FeatureSelectionSupported" Type="integer" Value="1" />
+      <RegistryKey Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\OnionProcOparetor">
+        <RegistryValue Type="string" Name="DisplayName" Value="Onion ProcOparetor" KeyPath="yes" />
+        <RegistryValue Type="string" Name="DisplayVersion" Value="[ProductVersion]" />
+        <RegistryValue Type="string" Name="Publisher" Value="OnionProcOparetor" />
+        <!-- ส่ง product display name เป็น arg ที่ 3 ด้วย (args[2]) - เหตุผลเดียวกับ Agent product's
+             comment (ดู OnionProcOparetor.Agent.wxs) - UninstallHelper.exe เป็น binary เดียวกันที่
+             bundle เข้าทั้ง 2 MSI ต้องบอกให้ชัดว่ากำลังลบเครื่องไหนอยู่
+
+             args[3] = [INSTALLFOLDER] จริง, args[4] = "1" (product นี้รองรับ "delete data") - เหตุผล
+             เดียวกับ Agent product's comment ทุกประการ (ดู OnionProcOparetor.Agent.wxs และ
+             MainWindow.xaml.cs) -->
+        <RegistryValue Type="string" Name="UninstallString" Value="&quot;[#UninstallHelperExeFile]&quot; [ProductCode] &quot;Onion ProcOparetor&quot; &quot;[INSTALLFOLDER]\&quot; &quot;1&quot;" />
+        <RegistryValue Type="string" Name="DisplayIcon" Value="[#UninstallHelperExeFile]" />
+        <RegistryValue Type="integer" Name="NoModify" Value="1" />
+        <RegistryValue Type="integer" Name="NoRepair" Value="1" />
+        <RegistryValue Type="integer" Name="EstimatedSize" Value="1" />
+      </RegistryKey>
+    </Component>
+
+    <!-- run-setup.ps1 (unchanged from the .iss-era file). Untracked runtime-written files under
+         INSTALLFOLDER (install log, ...) are swept on uninstall by RemoveInstallFolderExtras
+         below. -->
+    <Component Id="RunSetupComponent" Directory="INSTALLFOLDER" Guid="*">
+      <File Id="RunSetupPs1" Source="run-setup.ps1" KeyPath="yes" />
+    </Component>
+
+    <!-- ==================== Custom Actions ==================== -->
+
+    <!-- Server setup: POST /api/auth/setup once OnionCoreService is actually running (retries
+         internally, never fails the install - see run-setup.ps1). -->
+    <CustomAction Id="SetupServerProps" Property="SetupServer"
+      Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[#RunSetupPs1]&quot;" />
+    <CustomAction Id="SetupServer" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+      Execute="deferred" Return="ignore" Impersonate="no" />
+
+    <!-- บั๊กจริงที่เจอ (2026-08-20, รอบที่ 1): เดิม DeleteProgramData ใช้ pattern เดียวกับ SetupServer
+         ข้างบน คือ อ้างอิงไฟล์ที่ install ไว้ ([#DeleteProgramDataPs1]) แต่ตัวมันเองถูก schedule ไว้ที่
+         After="RemoveFiles" - เท่ากับพอถึงตอนที่ deferred CA นี้รันจริง ไฟล์ CustomActions\
+         delete-programdata.ps1 (component ของมันเองก็โดน REMOVE=ALL ลบไปแล้วเหมือนกัน) ไม่มีอยู่บนดิสก์
+         อีกต่อไป - powershell.exe -File ชี้ไปที่ไฟล์ที่ไม่มีอยู่จริง ล้มเหลวเงียบๆ (Return="ignore") ทุกครั้ง
+         %ProgramData%\OnionProcOparetor เลยไม่เคยถูกลบจริงเลยไม่ว่าจะติ๊ก checkbox หรือไม่ก็ตาม - บทเรียน
+         เดียวกันกับที่เคยเจอมาแล้วจริงกับ RemoveInstallFolderExtras ด้านล่าง แก้ด้วยการฝัง script เป็น
+         -EncodedCommand ตรงๆ ไม่พึ่งไฟล์ที่ install ไว้อีกต่อไป
+
+         บั๊กจริงที่เจอ (2026-08-20, รอบที่ 2 - ใหญ่กว่า): แก้รอบแรกแล้วยังลบ DB ไม่หมดอยู่ดี (live-tested:
+         onionprocoparetor.db/-shm/-wal ยัง lock อยู่ครบ 3 ไฟล์ ทั้งที่ตอน uninstall เสร็จสมบูรณ์แล้วลบด้วย
+         มือกลับไม่มี error เลย) ต้นตอจริงคือใช้ Execute="immediate" ซึ่งรันทันทีตอน engine เดินมาถึงจุดนั้น
+         ใน sequence table - แต่ StopServices/RemoveFiles ที่แท้จริงเป็น deferred standard action แค่ถูก
+         "คิว" ไว้ตอนนั้น ยังไม่ได้รันจริง (deferred action ทั้งหมดในคิวจะไปรันเป็นชุดพร้อมกันตอน
+         InstallFinalize ท้ายสุดของทั้ง sequence) เท่ากับ DeleteProgramData (immediate) วิ่งไปลบ DB ก่อนที่
+         service จะถูกสั่งหยุดจริงด้วยซ้ำ - แก้โดยเปลี่ยนกลับไปเป็น Execute="deferred" (pattern เดียวกับ
+         SetupServer ข้างบนเป๊ะๆ) ให้ไปอยู่ในคิวเดียวกับ StopServices/RemoveFiles ตามลำดับจริง ไม่ใช่วิ่งแซง
+         หน้า - ยังคงฝัง script เป็น -EncodedCommand ในตัว Value ของ "Props" CA ไม่พึ่งไฟล์ที่ install ไว้
+         เหมือนเดิม (รวม 2 บทเรียนเข้าด้วยกัน) source ของ blob ยังเก็บไว้ที่ CustomActions\
+         delete-programdata.ps1 เป็น source-of-truth สำหรับ regenerate (ไม่ได้ bundle เข้า MSI แล้ว - ดู
+         comment ในไฟล์นั้นเอง) -->
+    <!-- M0-5 (2026-11-10): Server แยก DB เป็น core/website/signin/teaching/activitylog.db (M0-1, connection
+         string 5 ตัวมาจาก Server/appsettings.json ที่ pack ใน MSI - MSI ไม่เคยเขียน DefaultConnection ลง
+         config/registry เองเลย จึงไม่มีอะไรต้องเปลี่ยนฝั่งตัวติดตั้ง) script ด้านล่างลบทั้งโฟลเดอร์
+         %ProgramData%\OnionProcOparetor แบบ recursive ซึ่งครอบคลุม *.db + -wal/-shm ทุกไฟล์ของทุกโมดูล รวม
+         onionprocoparetor.db ของรุ่นเก่า และโฟลเดอร์ backups แล้ว ไม่ต้องไล่ชื่อไฟล์ - โมดูลใหม่ที่เพิ่มไฟล์ .db
+         ใต้โฟลเดอร์นี้จึงถูกลบเองโดยไม่ต้องแก้ blob นี้ (ถ้าวันไหนเก็บ DB ไว้นอกโฟลเดอร์นี้ ต้องแก้ blob) -->
+    <CustomAction Id="DeleteProgramDataProps" Property="DeleteProgramData"
+      Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand JABwAHIAbwBnAHIAYQBtAEQAYQB0AGEAUABhAHQAaAAgAD0AIABKAG8AaQBuAC0AUABhAHQAaAAgACQAZQBuAHYAOgBQAHIAbwBnAHIAYQBtAEQAYQB0AGEAIAAiAE8AbgBpAG8AbgBQAHIAbwBjAE8AcABhAHIAZQB0AG8AcgAiAAoAaQBmACAAKABUAGUAcwB0AC0AUABhAHQAaAAgACQAcAByAG8AZwByAGEAbQBEAGEAdABhAFAAYQB0AGgAKQAgAHsACgAgACAAIAAgACQAbQBhAHgAQQB0AHQAZQBtAHAAdABzACAAPQAgADUACgAgACAAIAAgACQAZABlAGwAYQB5AE0AcwAgAD0AIAA1ADAAMAAKACAAIAAgACAAZgBvAHIAIAAoACQAYQB0AHQAZQBtAHAAdAAgAD0AIAAxADsAIAAkAGEAdAB0AGUAbQBwAHQAIAAtAGwAZQAgACQAbQBhAHgAQQB0AHQAZQBtAHAAdABzADsAIAAkAGEAdAB0AGUAbQBwAHQAKwArACkAIAB7AAoAIAAgACAAIAAgACAAIAAgAFIAZQBtAG8AdgBlAC0ASQB0AGUAbQAgAC0AUABhAHQAaAAgACQAcAByAG8AZwByAGEAbQBEAGEAdABhAFAAYQB0AGgAIAAtAFIAZQBjAHUAcgBzAGUAIAAtAEYAbwByAGMAZQAgAC0ARQByAHIAbwByAEEAYwB0AGkAbwBuACAAUwBpAGwAZQBuAHQAbAB5AEMAbwBuAHQAaQBuAHUAZQAKACAAIAAgACAAIAAgACAAIABpAGYAIAAoAC0AbgBvAHQAIAAoAFQAZQBzAHQALQBQAGEAdABoACAAJABwAHIAbwBnAHIAYQBtAEQAYQB0AGEAUABhAHQAaAApACkAIAB7AAoAIAAgACAAIAAgACAAIAAgACAAIAAgACAAYgByAGUAYQBrAAoAIAAgACAAIAAgACAAIAAgAH0ACgAgACAAIAAgACAAIAAgACAAUwB0AGEAcgB0AC0AUwBsAGUAZQBwACAALQBNAGkAbABsAGkAcwBlAGMAbwBuAGQAcwAgACQAZABlAGwAYQB5AE0AcwAKACAAIAAgACAAIAAgACAAIAAkAGQAZQBsAGEAeQBNAHMAIAA9ACAAWwBNAGEAdABoAF0AOgA6AE0AaQBuACgAJABkAGUAbABhAHkATQBzACAAKgAgADIALAAgADQAMAAwADAAKQAKACAAIAAgACAAfQAKACAAIAAgACAAaQBmACAAKABUAGUAcwB0AC0AUABhAHQAaAAgACQAcAByAG8AZwByAGEAbQBEAGEAdABhAFAAYQB0AGgAKQAgAHsACgAgACAAIAAgACAAIAAgACAAdAByAHkAIAB7AAoAIAAgACAAIAAgACAAIAAgACAAIAAgACAAJABsAGUAZgB0AG8AdgBlAHIATABvAGcARABpAHIAIAA9ACAASgBvAGkAbgAtAFAAYQB0AGgAIAAkAGUAbgB2ADoAUAByAG8AZwByAGEAbQBEAGEAdABhACAAIgBPAG4AaQBvAG4AUAByAG8AYwBPAHAAYQByAGUAdABvAHIAQwBsAGUAYQBuAHUAcAAiAAoAIAAgACAAIAAgACAAIAAgACAAIAAgACAATgBlAHcALQBJAHQAZQBtACAALQBJAHQAZQBtAFQAeQBwAGUAIABEAGkAcgBlAGMAdABvAHIAeQAgAC0AUABhAHQAaAAgACQAbABlAGYAdABvAHYAZQByAEwAbwBnAEQAaQByACAALQBGAG8AcgBjAGUAIAAtAEUAcgByAG8AcgBBAGMAdABpAG8AbgAgAFMAaQBsAGUAbgB0AGwAeQBDAG8AbgB0AGkAbgB1AGUAIAB8ACAATwB1AHQALQBOAHUAbABsAAoAIAAgACAAIAAgACAAIAAgACAAIAAgACAAJABsAGUAZgB0AG8AdgBlAHIAcwAgAD0AIABHAGUAdAAtAEMAaABpAGwAZABJAHQAZQBtACAALQBQAGEAdABoACAAJABwAHIAbwBnAHIAYQBtAEQAYQB0AGEAUABhAHQAaAAgAC0AUgBlAGMAdQByAHMAZQAgAC0ARgBvAHIAYwBlACAALQBFAHIAcgBvAHIAQQBjAHQAaQBvAG4AIABTAGkAbABlAG4AdABsAHkAQwBvAG4AdABpAG4AdQBlACAAfAAKACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAIAAgACAAUwBlAGwAZQBjAHQALQBPAGIAagBlAGMAdAAgAC0ARQB4AHAAYQBuAGQAUAByAG8AcABlAHIAdAB5ACAARgB1AGwAbABOAGEAbQBlAAoAIAAgACAAIAAgACAAIAAgACAAIAAgACAAJAB0AGkAbQBlAHMAdABhAG0AcAAgAD0AIABHAGUAdAAtAEQAYQB0AGUAIAAtAEYAbwByAG0AYQB0ACAAIgB5AHkAeQB5AC0ATQBNAC0AZABkACAASABIADoAbQBtADoAcwBzACIACgAgACAAIAAgACAAIAAgACAAIAAgACAAIAAkAGwAbwBnAEwAaQBuAGUAIAA9ACAAIgBbACQAdABpAG0AZQBzAHQAYQBtAHAAXQAgACUOGg4gACQAcAByAG8AZwByAGEAbQBEAGEAdABhAFAAYQB0AGgAIABEDiEOSA4rDiEOFA4rDiUOMQ4HDiUOLQ4HDiAAJABtAGEAeABBAHQAdABlAG0AcAB0AHMAIAAjDi0OGg4gAC0AIABADisOJQ43Di0OOgBgAHIAYABuACQAKAAkAGwAZQBmAHQAbwB2AGUAcgBzACAALQBqAG8AaQBuACAAIgBgAHIAYABuACIAKQAiAAoAIAAgACAAIAAgACAAIAAgACAAIAAgACAAQQBkAGQALQBDAG8AbgB0AGUAbgB0ACAALQBQAGEAdABoACAAKABKAG8AaQBuAC0AUABhAHQAaAAgACQAbABlAGYAdABvAHYAZQByAEwAbwBnAEQAaQByACAAIgBkAGUAbABlAHQAZQAtAHAAcgBvAGcAcgBhAG0AZABhAHQAYQAtAGwAZQBmAHQAbwB2AGUAcgBzAC4AbABvAGcAIgApACAALQBWAGEAbAB1AGUAIAAkAGwAbwBnAEwAaQBuAGUAIAAtAEUAbgBjAG8AZABpAG4AZwAgAFUAVABGADgAIAAtAEUAcgByAG8AcgBBAGMAdABpAG8AbgAgAFMAaQBsAGUAbgB0AGwAeQBDAG8AbgB0AGkAbgB1AGUACgAgACAAIAAgACAAIAAgACAAfQAKACAAIAAgACAAIAAgACAAIABjAGEAdABjAGgAIAB7AAoAIAAgACAAIAAgACAAIAAgAH0ACgAgACAAIAAgAH0ACgB9AAoAZQB4AGkAdAAgADAA" />
+    <CustomAction Id="DeleteProgramData" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+      Execute="deferred" Return="ignore" Impersonate="no" />
+
+    <!-- Final uninstall sweep for INSTALLFOLDER - replaces a broken util:RemoveFolderEx (its
+         extension-provided deferred CA runs at a fixed sequence 799, before INSTALLFOLDER is
+         resolved at CostFinalize/1000, so it always silently no-op'd - confirmed against the
+         compiled MSI's own InstallExecuteSequence table, not assumed). Ships as a fixed
+         -EncodedCommand block, not a reference to an installed .ps1 file, because by the time
+         this runs (after RemoveFiles) any script file under INSTALLFOLDER may already be deleted.
+         Trailing "\&quot;" (not just "&quot;") on the [INSTALLFOLDER] argument is required, not a
+         typo: INSTALLFOLDER always ends in a backslash, and a single backslash immediately before
+         a closing double quote escapes the quote instead of closing the argument - an even number
+         of backslashes before the quote collapses to a literal backslash and closes correctly
+         instead.
+
+         บั๊กจริงที่เจอ (2026-08-20): เดิม Execute="immediate" เหมือนกับที่ DeleteProgramData เคยเป็น (ดู
+         comment ยาวของมันด้านบนสำหรับเหตุผลเต็ม) - immediate รันทันทีตอน engine เดินถึงจุดนี้ใน sequence
+         table แต่ RemoveFiles/StopServices ตัวจริงเป็น deferred แค่ถูกคิวไว้ ยังไม่รันจริงจนกว่าจะถึง
+         InstallFinalize - เท่ากับ sweep นี้อาจวิ่งไปทับไฟล์ที่ยังไม่ถูกลบ/ยัง lock อยู่จริง (เช่น .exe ของ
+         service ที่ยังไม่ถูกสั่งหยุด) ไม่ต่างจากปัญหาเดียวกับ DeleteProgramData แก้ด้วย pattern เดียวกัน:
+         เปลี่ยนเป็น Execute="deferred" ผ่าน Props+CA คู่ - เนื้อ script/blob เดิมไม่เปลี่ยน แค่ scheduling -->
+    <CustomAction Id="RemoveInstallFolderExtrasProps" Property="RemoveInstallFolderExtras"
+      Value="cmd.exe /c &quot;set ONIONPROC_INSTALLDIR=[INSTALLFOLDER]&amp;&amp; powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand aQBmACAAKABbAHMAdAByAGkAbgBnAF0AOgA6AEkAcwBOAHUAbABsAE8AcgBXAGgAaQB0AGUAUwBwAGEAYwBlACgAJABlAG4AdgA6AE8ATgBJAE8ATgBQAFIATwBDAF8ASQBOAFMAVABBAEwATABEAEkAUgApACkAIAB7ACAAZQB4AGkAdAAgADAAIAB9AAoAJAB0AGEAcgBnAGUAdAAgAD0AIAAkAGUAbgB2ADoATwBOAEkATwBOAFAAUgBPAEMAXwBJAE4AUwBUAEEATABMAEQASQBSAC4AVAByAGkAbQBFAG4AZAAoACcAXAAnACkACgAkAGwAZQBhAGYAIAA9ACAAUwBwAGwAaQB0AC0AUABhAHQAaAAgAC0ATABlAGEAZgAgACQAdABhAHIAZwBlAHQACgBpAGYAIAAoACQAbABlAGEAZgAgAC0AbgBvAHQAbABpAGsAZQAgACcATwBuAGkAbwBuACAAUAByAG8AYwBPAHAAYQByAGUAdABvAHIAKgAnACkAIAB7AAoAIAAgACAAIABXAHIAaQB0AGUALQBIAG8AcwB0ACAAIgBSAGUAZgB1AHMAaQBuAGcAIAB0AG8AIABkAGUAbABlAHQAZQAgACcAJAB0AGEAcgBnAGUAdAAnADoAIABmAG8AbABkAGUAcgAgAG4AYQBtAGUAIABkAG8AZQBzACAAbgBvAHQAIABtAGEAdABjAGgAIAB0AGgAaQBzACAAcAByAG8AZAB1AGMAdAAiAAoAIAAgACAAIABlAHgAaQB0ACAAMAAKAH0ACgBpAGYAIAAoACQAdABhAHIAZwBlAHQALgBMAGUAbgBnAHQAaAAgAC0AbABlACAAMwApACAAewAKACAAIAAgACAAVwByAGkAdABlAC0ASABvAHMAdAAgACIAUgBlAGYAdQBzAGkAbgBnACAAdABvACAAZABlAGwAZQB0AGUAIAAnACQAdABhAHIAZwBlAHQAJwA6ACAAZAByAGkAdgBlACAAcgBvAG8AdAAiAAoAIAAgACAAIABlAHgAaQB0ACAAMAAKAH0ACgBTAHQAYQByAHQALQBTAGwAZQBlAHAAIAAtAE0AaQBsAGwAaQBzAGUAYwBvAG4AZABzACAANQAwADAACgB0AHIAeQAgAHsACgAgACAAIAAgAFIAZQBtAG8AdgBlAC0ASQB0AGUAbQAgAC0ATABpAHQAZQByAGEAbABQAGEAdABoACAAJAB0AGEAcgBnAGUAdAAgAC0AUgBlAGMAdQByAHMAZQAgAC0ARgBvAHIAYwBlACAALQBFAHIAcgBvAHIAQQBjAHQAaQBvAG4AIABTAGkAbABlAG4AdABsAHkAQwBvAG4AdABpAG4AdQBlAAoAfQAKAGMAYQB0AGMAaAAgAHsACgB9AAoAZQB4AGkAdAAgADAA&quot;" />
+    <CustomAction Id="RemoveInstallFolderExtras" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+      Execute="deferred" Return="ignore" Impersonate="no" />
+
+    <!-- Online Console service recovery (2026-09-20) - ตั้งให้ SCM restart service เองถ้า crash แทนที่
+         จะค้าง "Stopped" ถาวร (ค่า default ของ Windows คือ "Take No Action") เหตุผลจริง: Program.cs
+         ของ OnlineConsole resolve Tailscale IP ตอน startup ถ้า tailscaled ยังเชื่อมต่อไม่เสร็จหลังบูต
+         เครื่องจะ throw ทันที (มี retry ในตัวแล้วที่ Program.cs ~60 วิ แต่ถ้ายังไม่พอจริงๆ ก็ยังต้องมี
+         เกราะชั้นนี้) ค่า reset=86400/actions=... คัดลอกมาจาก deploy\onlineconsole\install-service.ps1
+         ตรงๆ (สคริปต์ manual installer เดิมของ service เดียวกันนี้ ที่พิสูจน์แล้วว่าใช้ได้จริง) ไม่ใช้
+         util:ServiceConfig เพราะยืนยัน schema/behavior ของ RestartServiceDelayInSeconds ไม่ได้ว่ารองรับ
+         delay แบบขั้นบันได (30/60/120 วิ) เหมือน sc.exe หรือเปล่า - เรียก sc.exe ตรงๆ ปลอดภัยกว่าเพราะรู้
+         ผลลัพธ์แน่นอนอยู่แล้ว ไม่ต้องพึ่งไฟล์ .ps1 ที่ install ไว้เพราะเป็นคำสั่งเดียวไม่มี logic กิ่งก้าน -->
+    <CustomAction Id="ConfigureOnlineConsoleRecoveryProps" Property="ConfigureOnlineConsoleRecovery"
+      Value="&quot;[System64Folder]sc.exe&quot; failure OnionOnlineConsole reset= 86400 actions= restart/30000/restart/60000/restart/120000" />
+    <CustomAction Id="ConfigureOnlineConsoleRecovery" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+      Execute="deferred" Return="ignore" Impersonate="no" />
+
+    <!-- ==================== Sequencing ==================== -->
+    <InstallExecuteSequence>
+      <!-- Condition="NOT REMOVE" - install/repair only, never on uninstall. Without this,
+           StartServices (and this CA After it) still fires as a sequence point during uninstall
+           too, needlessly POSTing to a service that's mid-shutdown/removal. SetupServer's
+           Return="ignore" means this was never fatal the way the Agent's equivalent SetupClient
+           (Return="check") was - confirmed live, that one's missing condition did abort the
+           uninstall with exit 1603 - but it's still wrong to run setup on a product being
+           removed, so the same guard is applied here for correctness. -->
+      <!-- &amp;ServerFeature=3 = "feature นี้กำลังจะถูกติดตั้งแบบ local ในทรานแซกชันนี้"
+           จำเป็นตั้งแต่ 2026-08-31 ที่แยก feature: run-setup.ps1 ยิง POST /api/auth/setup ไปที่
+           OnionCoreService ซึ่งจะไม่มีอยู่เลยถ้าครูเลือกลงแค่ Console - ปล่อยให้รันจะรอ timeout
+           เปล่าๆ ทุกครั้งที่ติดตั้ง แล้วจบด้วยความล้มเหลวเงียบๆ (Return="ignore") -->
+      <Custom Action="SetupServerProps" Before="SetupServer" Condition="NOT REMOVE AND &amp;ServerFeature=3" />
+      <Custom Action="SetupServer" After="StartServices" Condition="NOT REMOVE AND &amp;ServerFeature=3" />
+
+      <Custom Action="DeleteProgramDataProps" Before="DeleteProgramData" Condition="REMOVE=&quot;ALL&quot; AND DELETEDATA=&quot;1&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="DeleteProgramData" After="RemoveFiles" Condition="REMOVE=&quot;ALL&quot; AND DELETEDATA=&quot;1&quot; AND NOT UPGRADINGPRODUCTCODE" />
+
+      <Custom Action="RemoveInstallFolderExtrasProps" Before="RemoveInstallFolderExtras" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="RemoveInstallFolderExtras" After="DeleteProgramData" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+
+      <!-- &amp;OnlineConsoleFeature=3 = feature นี้กำลังจะถูกติดตั้งแบบ local ในทรานแซกชันนี้ (pattern
+           เดียวกับ &amp;ServerFeature=3 ของ SetupServer ด้านบน) ต้องมาหลัง StartServices เสมอ เพราะ
+           service ต้องถูกสร้างจริงก่อน sc.exe failure ถึงจะมี service ให้ตั้งค่า - ไม่สนว่า start
+           ครั้งแรกจะสำเร็จหรือไม่ (ตั้งใจ - นี่คือเกราะสำหรับตอนที่มันไม่สำเร็จ) -->
+      <Custom Action="ConfigureOnlineConsoleRecoveryProps" Before="ConfigureOnlineConsoleRecovery" Condition="NOT REMOVE AND &amp;OnlineConsoleFeature=3" />
+      <Custom Action="ConfigureOnlineConsoleRecovery" After="StartServices" Condition="NOT REMOVE AND &amp;OnlineConsoleFeature=3" />
+    </InstallExecuteSequence>
+
+    <!-- ==================== หน้าเลือกว่าจะลงอะไร (2026-08-31) ====================
+         แทรกเข้าไประหว่าง InstallDirDlg กับ VerifyReadyDlg ของ WixUI_InstallDir เดิม
+         (Welcome -> InstallDir -> **ComponentsDlg** -> VerifyReady -> Progress -> Exit)
+         ใช้ pattern เดียวกับที่ Agent product แทรก ServerConnDlg/UninstallPwdDlg ไว้แล้ว
+
+         ทำไมเขียนหน้าเองแทนที่จะใช้ WixUI_FeatureTree ของสำเร็จรูป:
+           - FeatureTree ใช้ CustomizeDlg ที่เป็น tree + dropdown "Will be installed on local hard
+             drive" ซึ่งอ่านยากกว่ามากสำหรับคนที่แค่อยากติ๊ก 2 ช่อง
+           - และมันจะแทน InstallDirDlg ทิ้ง ทำให้เลือกโฟลเดอร์ติดตั้งไม่ได้อีก (เป็นการถอย ไม่ใช่การเพิ่ม)
+         หน้านี้ทำเรื่องเดียวคือ AddLocal/Remove ซึ่งเป็น ControlEvent มาตรฐานของ MSI เอง
+
+         **ห้ามเปลี่ยนไปใช้ <Level> Condition เด็ดขาด** - นั่นคือสิ่งที่พังตอน 2026-08-10
+         (ดู comment ยาวที่บล็อก Feature ด้านบน) -->
+    <UI>
+      <ProgressText Action="SetupServer" Message="Finishing Onion Core Service setup (creating the administrator account)..." />
+      <ProgressText Action="DeleteProgramData" Message="Removing Onion ProcOparetor data (database, logs, rules)..." />
+      <ProgressText Action="RemoveInstallFolderExtras" Message="Cleaning up remaining Onion ProcOparetor files..." />
+      <ProgressText Action="ConfigureOnlineConsoleRecovery" Message="Configuring Online Console service recovery..." />
+
+      <!-- Height 270 -> 332 (2026-09-20, +62 = ระยะห่างเดิมระหว่างแถว checkbox หนึ่งแถว) เพื่อให้ที่
+           สำหรับ OnlineConsoleCheck/Help แถวที่สาม - ทุก control ตั้งแต่ Hint ลงไปขยับลง 62 เท่ากัน
+           (คำนวณแล้ว: ช่องว่างระหว่างแต่ละ control กับขอบล่างยังเท่าเดิมทุกจุด)
+
+           332 -> 394 (WP3-2, 2026-10-31): +62 เท่ากันอีกรอบ สำหรับ RosterManagerCheck/Help แถวที่สี่
+           ใช้ตำแหน่งเดิมของ Hint (y=250) เป็นจุดวาง แล้วดัน Hint/BottomLine/ปุ่มลงอีก 62 ทั้งชุด -->
+      <Dialog Id="ComponentsDlg" Width="370" Height="394" Title="!(loc.InstallDirDlg_Title)">
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="358" Width="370" Height="0" />
+
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Choose what to install" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="330" Height="15" Transparent="yes" NoPrefix="yes" Text="เลือกเฉพาะส่วนที่เครื่องนี้ต้องใช้จริง" />
+
+        <Control Id="ServerCheck" Type="CheckBox" X="24" Y="60" Width="330" Height="16"
+                 Property="INSTALLSERVER" CheckBoxValue="1" Text="Onion Core Service (Server)" />
+        <Control Id="ServerHelp" Type="Text" X="38" Y="78" Width="316" Height="34"
+                 Text="เก็บกฎ สถานะ และ log ของทั้งห้อง รันเป็น Windows Service ตลอดเวลา และเปิด port 8787 - ทั้งระบบต้องการเครื่องเดียวเท่านั้น" />
+
+        <Control Id="ConsoleCheck" Type="CheckBox" X="24" Y="122" Width="330" Height="16"
+                 Property="INSTALLCONSOLE" CheckBoxValue="1" Text="Console (หน้าจอควบคุมของครู)" />
+        <Control Id="ConsoleHelp" Type="Text" X="38" Y="140" Width="316" Height="34"
+                 Text="หน้าจอที่ครูใช้ดูสถานะและสั่งงานเครื่องนักเรียน ต่อไปยัง Server เครื่องไหนก็ได้ - ลงกี่เครื่องก็ได้" />
+
+        <!-- Online Console (2026-09-20) - ค่า default ไม่ติ๊ก (CheckBoxValue ยังคง "1" ตามปกติ แต่
+             INSTALLONLINECONSOLE property เอง default เป็น "0" ที่ประกาศไว้ด้านบนแล้ว) -->
+        <Control Id="OnlineConsoleCheck" Type="CheckBox" X="24" Y="184" Width="330" Height="16"
+                 Property="INSTALLONLINECONSOLE" CheckBoxValue="1" Text="Online Console (มือถือ/เว็บ ผ่าน Tailscale)" />
+        <Control Id="OnlineConsoleHelp" Type="Text" X="38" Y="202" Width="316" Height="34"
+                 Text="เว็บคอนโซลสำหรับดูสถานะ/สั่งงานจากมือถือผ่าน Tailscale - ต้องมี Tailscale ติดตั้ง+เชื่อมต่ออยู่แล้ว และต้องติ๊ก Server ด้วย (รันเครื่องเดียวกัน)" />
+
+        <!-- Roster Manager (WP3-2, 2026-10-31) - ไม่ผูกกับ Server/Console เลย (ต่อ Server เครื่องไหน
+             ก็ได้ตอนล็อกอิน เหมือน Console) จึงไม่มี error-dialog gate แบบ Online Console -->
+        <Control Id="RosterManagerCheck" Type="CheckBox" X="24" Y="246" Width="330" Height="16"
+                 Property="INSTALLROSTERMANAGER" CheckBoxValue="1" Text="Roster Manager (จัดการรายชื่อนักเรียน)" />
+        <Control Id="RosterManagerHelp" Type="Text" X="38" Y="264" Width="316" Height="34"
+                 Text="โปรแกรมแยกสำหรับ Admin นำเข้า/จัดการบัญชีนักเรียน พิมพ์ใบรหัสผ่าน และเลื่อนชั้นปีการศึกษา - ต่อ Server เครื่องไหนก็ได้ ไม่ต้องลงเครื่องเดียวกับ Server" />
+
+        <Control Id="Hint" Type="Text" X="24" Y="312" Width="330" Height="34"
+                 Text="ถ้าเครื่องนี้เป็นเครื่องครูที่ใช้คุมอย่างเดียว ให้ติ๊กแค่ Console - จะได้ไม่มี service และ firewall rule ที่ไม่ได้ใช้ค้างอยู่บนเครื่อง" />
+
+        <Control Id="Back" Type="PushButton" X="180" Y="367" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="InstallDirDlg" />
+        </Control>
+
+        <Control Id="Next" Type="PushButton" X="236" Y="367" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <!-- ลำดับสำคัญ: AddLocal/Remove ต้องมาก่อน NewDialog เสมอ เพราะ ControlEvent ทำงานตาม
+               ลำดับที่ประกาศ - ถ้า NewDialog มาก่อน หน้า VerifyReady จะสรุปจาก state เก่า -->
+          <Publish Event="AddLocal" Value="ServerFeature" Condition="INSTALLSERVER = &quot;1&quot;" />
+          <Publish Event="Remove" Value="ServerFeature" Condition="INSTALLSERVER &lt;&gt; &quot;1&quot;" />
+          <Publish Event="AddLocal" Value="ConsoleFeature" Condition="INSTALLCONSOLE = &quot;1&quot;" />
+          <Publish Event="Remove" Value="ConsoleFeature" Condition="INSTALLCONSOLE &lt;&gt; &quot;1&quot;" />
+          <Publish Event="AddLocal" Value="OnlineConsoleFeature" Condition="INSTALLONLINECONSOLE = &quot;1&quot;" />
+          <Publish Event="Remove" Value="OnlineConsoleFeature" Condition="INSTALLONLINECONSOLE &lt;&gt; &quot;1&quot;" />
+          <Publish Event="AddLocal" Value="RosterManagerFeature" Condition="INSTALLROSTERMANAGER = &quot;1&quot;" />
+          <Publish Event="Remove" Value="RosterManagerFeature" Condition="INSTALLROSTERMANAGER &lt;&gt; &quot;1&quot;" />
+
+          <!-- ไม่ติ๊กเลยสักอัน = ไม่มีอะไรให้ติดตั้ง ต้องกันไว้ ไม่งั้นจะได้ ARP entry เปล่าๆ
+               ที่ชี้ไปยัง product ที่ไม่มีไฟล์อะไรเลย -->
+          <!-- หน้าสุดท้ายต้องพูดตรงกับสิ่งที่ติดตั้งจริง - เครื่องที่ลงแค่ Console ไม่ควรถูกบอกว่า
+               "Core Service กำลังรันอยู่" และไม่ควรมี checkbox เปิดโปรแกรมที่ไม่ได้ลง -->
+          <Publish Property="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" Condition="INSTALLCONSOLE = &quot;1&quot;" />
+          <Publish Property="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="{}" Condition="INSTALLCONSOLE &lt;&gt; &quot;1&quot;" />
+          <Publish Property="WIXUI_EXITDIALOGOPTIONALTEXT"
+                   Value="The Onion Core Service is now running as a Windows Service; use the Console shortcut to sign in."
+                   Condition="INSTALLSERVER = &quot;1&quot; AND INSTALLCONSOLE = &quot;1&quot;" />
+          <Publish Property="WIXUI_EXITDIALOGOPTIONALTEXT"
+                   Value="The Onion Core Service is now running as a Windows Service on this machine. No Console was installed here."
+                   Condition="INSTALLSERVER = &quot;1&quot; AND INSTALLCONSOLE &lt;&gt; &quot;1&quot;" />
+          <Publish Property="WIXUI_EXITDIALOGOPTIONALTEXT"
+                   Value="Console only - no service was installed on this machine. Point it at the machine running the Onion Core Service when you sign in."
+                   Condition="INSTALLSERVER &lt;&gt; &quot;1&quot; AND INSTALLCONSOLE = &quot;1&quot;" />
+
+          <!-- Online Console ต้องพึ่ง Server เครื่องเดียวกันเสมอ (proxy เข้า /api/auth/login ของ Server
+               ที่ 127.0.0.1:8787 ตรงๆ) เลือก OnlineConsole โดยไม่เลือก Server จึงเป็น config ที่พังตั้งแต่
+               ติดตั้ง ต้องกันไว้เหมือนกับกรณี "ไม่ติ๊กอะไรเลย" ข้างบน - Roster Manager (WP3-2) ไม่มี
+               dependency แบบนั้น (ต่อ Server เครื่องไหนก็ได้ตอนล็อกอิน) จึงแค่เพิ่มเข้าไปในเงื่อนไข "มี
+               อย่างน้อยหนึ่งอย่างถูกเลือก" เท่านั้น ไม่เพิ่มเงื่อนไข dependency ใหม่ -->
+          <Publish Event="SpawnDialog" Value="ErrorMsgDlg"
+                   Condition="(INSTALLSERVER &lt;&gt; &quot;1&quot; AND INSTALLCONSOLE &lt;&gt; &quot;1&quot; AND INSTALLONLINECONSOLE &lt;&gt; &quot;1&quot; AND INSTALLROSTERMANAGER &lt;&gt; &quot;1&quot;) OR (INSTALLONLINECONSOLE = &quot;1&quot; AND INSTALLSERVER &lt;&gt; &quot;1&quot;)" />
+          <Publish Event="NewDialog" Value="VerifyReadyDlg"
+                   Condition="(INSTALLSERVER = &quot;1&quot; OR INSTALLCONSOLE = &quot;1&quot; OR INSTALLONLINECONSOLE = &quot;1&quot; OR INSTALLROSTERMANAGER = &quot;1&quot;) AND (INSTALLONLINECONSOLE &lt;&gt; &quot;1&quot; OR INSTALLSERVER = &quot;1&quot;)" />
+        </Control>
+
+        <Control Id="Cancel" Type="PushButton" X="304" Y="367" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- popup เล็กๆ ตัวเดียวสำหรับ error ของหน้านี้ - pattern เดียวกับ ErrorMsgDlg ของ Agent product
+           ข้อความรวม 2 กรณี (2026-09-20): "ไม่ติ๊กอะไรเลย" เดิม + "ติ๊ก Online Console โดยไม่ติ๊ก
+           Server" ที่เพิ่มมาใหม่ (Online Console proxy เข้า Server เครื่องเดียวกันตรงๆ ถ้าไม่มี Server
+           จะพังตั้งแต่เริ่ม) ใช้ dialog เดียวข้อความเดียวพอ ไม่ต้องแยกตาม case ให้ซับซ้อน -->
+      <Dialog Id="ErrorMsgDlg" Width="270" Height="115" Title="!(loc.InstallDirDlg_Title)" NoMinimize="yes">
+        <Control Id="ErrorText" Type="Text" X="20" Y="20" Width="230" Height="55"
+                 Text="เลือกไม่ได้: ต้องติ๊กอย่างน้อยหนึ่งอย่าง และถ้าจะติ๊ก Online Console ต้องติ๊ก Server ด้วยเสมอ (รันเครื่องเดียวกัน)" />
+        <Control Id="ErrorOk" Type="PushButton" X="100" Y="80" Width="70" Height="17" Default="yes" Cancel="yes" Text="!(loc.WixUIOK)">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+      </Dialog>
+
+      <!-- แทรกหน้าใหม่เข้าไปในลำดับเดิม: InstallDir -> ComponentsDlg -> VerifyReady
+           ต้อง publish ทับ ControlEvent เดิมของ 2 หน้านั้น (WiX รวม event จากทั้ง dialog set
+           และของเราเข้าด้วยกัน ตัวที่ condition เป็นจริงและประกาศทีหลังจะชนะ) -->
+      <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchConsole"
+               Condition="WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 AND NOT Installed" Order="10" />
+
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="ComponentsDlg" Order="10" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="ComponentsDlg" Order="10" />
+    </UI>
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+
+  </Package>
+</Wix>

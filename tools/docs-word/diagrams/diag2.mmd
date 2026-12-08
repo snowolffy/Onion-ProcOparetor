@@ -1,0 +1,14 @@
+sequenceDiagram
+    participant A as Agent (เครื่องนักเรียน)
+    participant S as Server
+    participant DB as core.db / โมดูล
+
+    loop ทุก ~30 วินาที
+        A->>S: GET /api/poll/{guid} (+ สถานะ Tailscale)
+        S->>DB: ปรับคำสั่งที่หมดอายุเป็น Expired
+        S->>DB: อ่านกฎที่ resolve แล้ว (global + override รายเครื่อง)
+        S-->>A: enabled, rules, websiteRules, enabledModules, commands, exam, ...
+        A->>A: บังคับใช้กฎ (ปิดโปรแกรม / เขียน policy เว็บ)
+        A->>S: ส่งผลคำสั่ง + log เหตุการณ์
+    end
+    Note over A: ติดต่อ Server ไม่ได้ = ใช้กฎล่าสุดต่อ (fail-secure)

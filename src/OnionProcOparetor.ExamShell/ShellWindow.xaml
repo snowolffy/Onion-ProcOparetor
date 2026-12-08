@@ -1,0 +1,72 @@
+<Window x:Class="OnionProcOparetor.ExamShell.ShellWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:OnionProcOparetor.ExamShell.Views"
+        xmlns:ui="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI"
+        Title="Onion Exam" Width="1280" Height="720" WindowStyle="None" ResizeMode="NoResize"
+        ShowInTaskbar="False" WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource Brush.Background.Primary}"
+        FontFamily="{StaticResource FontFamily.Primary}" Foreground="{DynamicResource Brush.Text.Primary}"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+    <Grid x:Name="Root">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid>
+            <views:LobbyView x:Name="Lobby"/>
+            <views:QuestionView x:Name="Question" Visibility="Collapsed"/>
+            <views:EndView x:Name="End" Visibility="Collapsed"/>
+        </Grid>
+
+        <!-- P2-E3: ConnectionBar ทุกจอ (st-conn) · หลุดไม่ถึง 8 วิไม่เปลี่ยน (ReportConnected จัดการให้) -->
+        <ui:ConnectionBar x:Name="Conn" Grid.Row="1"/>
+
+        <!-- ====== ยืนยันก่อนส่ง (p2-shell-signin จอ 5) ====== -->
+        <Grid x:Name="ConfirmOverlay" Grid.RowSpan="2" Background="{DynamicResource Brush.Overlay}" Visibility="Collapsed">
+            <ContentControl x:Name="ConfirmCard" Style="{StaticResource SignInCard}" Width="520" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock Text="ส่งคำตอบทั้งหมด?" FontSize="22" FontWeight="Bold" TextAlignment="Center"/>
+                    <TextBlock Margin="0,10,0,0" TextAlignment="Center" TextWrapping="Wrap" FontSize="16" LineHeight="26">
+                        <Run x:Name="ConfirmCountRun"/><Run x:Name="ConfirmMissingRun" FontWeight="Bold" Foreground="{DynamicResource Brush.Danger.Default}"/>
+                    </TextBlock>
+                    <TextBlock Text="ส่งแล้วแก้ไขไม่ได้" FontSize="16" Margin="0,8,0,0" TextAlignment="Center"
+                               Foreground="{DynamicResource Brush.Text.Secondary}"/>
+                    <TextBlock x:Name="ConfirmError" FontSize="15" Margin="0,8,0,0" TextAlignment="Center" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Brush.Danger.Default}" Visibility="Collapsed"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,18,0,0">
+                        <Button x:Name="ConfirmBack" Content="กลับไปทำต่อ" Style="{StaticResource ShellButtonSecondary}" Margin="0,0,10,0" Click="ConfirmBack_Click"/>
+                        <Button x:Name="ConfirmSend" Content="ส่งคำตอบ" Style="{StaticResource ShellButtonPrimary}" Click="ConfirmSend_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </ContentControl>
+        </Grid>
+
+        <!-- ====== ยกมือ (ส่งต่อให้ Agent ในเครื่อง เหมือน AgentTray) ====== -->
+        <Grid x:Name="HandOverlay" Grid.RowSpan="2" Background="{DynamicResource Brush.Overlay}" Visibility="Collapsed">
+            <ContentControl x:Name="HandCard" Style="{StaticResource SignInCard}" Width="460" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <StackPanel>
+                    <TextBlock Text="ยกมือเรียกครู" FontSize="22" FontWeight="Bold"/>
+                    <TextBlock Text="เลือกเหตุผล แล้วครูจะเห็นในหน้าคุมสอบ" FontSize="15" Margin="0,4,0,12"
+                               Foreground="{DynamicResource Brush.Text.Secondary}"/>
+                    <StackPanel x:Name="HandReasons"/>
+                    <TextBlock Text="หมายเหตุ (ไม่บังคับ)" Style="{StaticResource Label}" Margin="0,4,0,4"/>
+                    <TextBox x:Name="HandNote" FontSize="14" Padding="8,7" MaxLength="200"/>
+                    <TextBlock x:Name="HandMessage" FontSize="16" LineHeight="24" Margin="0,16,0,0" TextWrapping="Wrap" Visibility="Collapsed"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+                        <Button x:Name="HandCancelRaise" Content="ยกเลิกที่ยกไว้" Style="{StaticResource ShellButtonSecondary}" Margin="0,0,16,0"
+                                Visibility="Collapsed" Click="HandCancelRaise_Click"/>
+                        <Button x:Name="HandClose" Content="ปิด" Style="{StaticResource ShellButtonSecondary}" Margin="0,0,16,0" Click="HandClose_Click"/>
+                        <Button x:Name="HandSend" Content="ยกมือ" Style="{StaticResource ShellButtonPrimary}" Click="HandSend_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </ContentControl>
+        </Grid>
+
+        <!-- ข้อความแจ้งสั้นๆ ด้านบน (เหลือ 5 นาที / บันทึกไม่ได้) -->
+        <Border x:Name="Toast" Grid.RowSpan="2" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,70,0,0" Padding="18,10" CornerRadius="10"
+                Visibility="Collapsed" Background="{DynamicResource Brush.Accent.Default}" IsHitTestVisible="False">
+            <TextBlock x:Name="ToastText" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Brush.Accent.OnAccent}"/>
+        </Border>
+    </Grid>
+</Window>

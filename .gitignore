@@ -1,0 +1,90 @@
+# Build results
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Oo]ut/
+msbuild.log
+msbuild.err
+msbuild.wrn
+
+# Visual Studio files
+.vs/
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+
+# Rider
+.idea/
+
+# VS Code
+.vscode/
+
+# NuGet
+*.nupkg
+*.snupkg
+**/[Pp]ackages/*
+!**/[Pp]ackages/build/
+*.nuget.props
+*.nuget.targets
+
+# Publish / installer output
+publish/
+*.publishsettings
+installer/output/
+installer/bin/
+
+# Local config / secrets
+appsettings.Local.json
+appsettings.Development.json
+*.local.json
+secrets.json
+*.pfx
+*.snk
+
+# Local DB files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Logs
+*.log
+logs/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Test results
+TestResults/
+[Cc]overage/
+*.trx
+
+# ClickOnce
+publish.html
+
+# Others
+*.tmp
+*.bak
+*.swp
+
+# Firmware secrets (WiFi credentials, RemoteBridge RemoteSecret) - real values live only on disk,
+# never in git; firmware/*/secrets.h.example stays committed as the template
+firmware/**/secrets.h
+
+# arduino-cli.exe (downloaded straight into the firmware folder for local compile-checking) - a
+# binary tool, not source, never belongs in git
+firmware/**/arduino-cli.exe
+scratchpad/

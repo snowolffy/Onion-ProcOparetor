@@ -1,0 +1,67 @@
+<Window x:Class="OnionProcOparetor.AgentTray.StaffSessionStartWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Staff session"
+        Width="380" SizeToContent="Height"
+        WindowStartupLocation="CenterScreen"
+        Topmost="True"
+        ResizeMode="NoResize"
+        Style="{StaticResource AppWindowStyle}">
+    <!-- WP3-3 (2026-10-31) - ตาม wireframe docs/wireframes/st-staff-start.dc.html ขั้น 1 "กด 'สำหรับครู'
+         ที่จอล็อกอิน -> การ์ดเปลี่ยนเป็นแบบครู" ใช้บัญชี Console เดียวกัน (ClientApiClient.LoginToServerAsync
+         ที่มีอยู่แล้วจาก WP2 - ไม่ได้สร้างกลไก token ใหม่ ใช้ bypass/staff-session เดิมทั้งชุด) -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource BrandHeaderBar}">
+            <StackPanel Orientation="Horizontal">
+                <Border Style="{StaticResource LogoPlaceholder}">
+                    <!-- โลโก้เวกเตอร์ (WP UI-7c) - "small" เพราะ LogoPlaceholder = 30px (≤32px) -->
+                    <Image Source="{StaticResource Logo.App.Small}" Stretch="Uniform"/>
+                </Border>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="เข้าใช้ด้วยบัญชีครู" Style="{StaticResource BrandHeaderTitleText}"/>
+                    <TextBlock Text="กฎทั้งหมดของเครื่องนี้จะปิดชั่วคราว" Style="{StaticResource BrandHeaderSubText}"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Row="1" Margin="20">
+            <TextBlock Text="ชื่อผู้ใช้" Style="{StaticResource LabelText}"/>
+            <TextBox x:Name="UsernameBox" Margin="0,0,0,12"/>
+
+            <TextBlock Text="รหัสผ่าน" Style="{StaticResource LabelText}"/>
+            <PasswordBox x:Name="PasswordBox" Margin="0,0,0,14"/>
+
+            <TextBlock Text="ใช้นานเท่าไร" Style="{StaticResource LabelText}" Margin="0,0,0,6"/>
+            <!-- 3 คอลัมน์เท่ากัน: StackPanel แนวนอนเดิมเกินความกว้างการ์ด ทำให้ "60 นาที" ถูกตัดขอบขวา -->
+            <Grid Margin="0,0,0,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <RadioButton Grid.Column="0" x:Name="Minutes15" Content="15 นาที" GroupName="Duration"/>
+                <RadioButton Grid.Column="1" x:Name="Minutes30" Content="30 นาที" GroupName="Duration" IsChecked="True"/>
+                <RadioButton Grid.Column="2" x:Name="Minutes60" Content="60 นาที" GroupName="Duration"/>
+            </Grid>
+
+            <TextBlock x:Name="StatusText" TextWrapping="Wrap" FontSize="12" Margin="0,0,0,12"
+                       Foreground="{DynamicResource Brush.Danger.Default}"/>
+
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="2*"/>
+                </Grid.ColumnDefinitions>
+                <Button Grid.Column="0" Content="ยกเลิก" Height="38" Style="{StaticResource ButtonSecondary}" Click="CancelButton_Click"/>
+                <Button Grid.Column="2" x:Name="StartButton" Content="เริ่ม Staff session" Height="38"
+                        Style="{StaticResource ButtonPrimary}" Click="StartButton_Click"/>
+            </Grid>
+        </StackPanel>
+    </Grid>
+</Window>

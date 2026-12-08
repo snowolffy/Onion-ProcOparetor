@@ -1,0 +1,21 @@
+﻿<UserControl x:Class="OnionProcOparetor.Console.BulkAddWebsiteRulesWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI">
+    <!-- วางรายชื่อโดเมนทีละหลายบรรทัด (Name = UrlPattern เสมอ) · P2-C1: ใช้ DialogShell -->
+    <controls:DialogShell x:Name="Shell" ShowFrame="True" Width="520" Title="เพิ่มเว็บไซต์ที่ห้ามหลายรายการ">
+        <StackPanel>
+            <TextBlock Text="โดเมน (หนึ่งรายการต่อบรรทัด)" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+            <TextBox x:Name="DomainsBox" Style="{StaticResource RoundedTextBox}"
+                     AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"
+                     Height="180" FontFamily="Consolas"
+                     ToolTip="เช่น roblox.com บรรทัดละหนึ่งเว็บ - รับได้ทั้งชื่อโดเมนเปล่าๆ"/>
+            <TextBlock x:Name="StatusText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+        </StackPanel>
+        <controls:DialogShell.Buttons>
+            <Button Content="ยกเลิก" controls:DialogShell.Role="Secondary" Click="CancelButton_Click"/>
+            <Button Content="เพิ่มทั้งหมด" controls:DialogShell.Role="Primary"
+                    Click="SaveButton_Click" controls:DialogHost.IsDefaultButton="True"/>
+        </controls:DialogShell.Buttons>
+    </controls:DialogShell>
+</UserControl>

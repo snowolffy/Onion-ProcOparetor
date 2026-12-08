@@ -1,0 +1,118 @@
+﻿<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI">
+    <!-- P2-C3: สำเนาของ SidebarTabItem (OnionProcOparetor.UI/Theme/Controls.xaml) ที่ปรับเฉพาะหัวกลุ่มให้เป็นปุ่มทั้งแถว
+         (ลูกศรชิดขวา พื้นเข้มตอนชี้ ตัวหนา) ตาม wireframe p2-toast-sidebar · ทำสำเนาไว้ฝั่ง Console เพราะ WP นี้ห้ามแตะ UI
+         ส่วนที่เหลือของ template เหมือนต้นฉบับทุกอย่าง - ถ้าแก้ต้นฉบับภายหลัง ให้รวมกลับเป็นตัวเดียว -->
+    <Style x:Key="ConsoleSidebarTabItem" TargetType="TabItem">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Sidebar.TextSecondary}"/>
+        <Setter Property="FontFamily" Value="{StaticResource FontFamily.Primary}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="TabItem">
+                    <StackPanel>
+                        <!-- หัวข้อกลุ่มวาดโดยแถวแรกของกลุ่มเอง ไม่ใช่ element แยก เพราะ TabControl มี
+                             items host ได้ panel เดียว จะแทรกอะไรคั่นกลางระหว่าง item ไม่ได้ (ดู Nav.Group) -->
+                        <!-- ระยะหัวกลุ่ม/ความสูงแถวถูกบีบลงเล็กน้อย (WP6) - sidebar มี 10 เมนูใน 4 กลุ่มแล้ว
+                             ขนาดเดิม (หัวกลุ่ม 16/6, แถว 40) ล้นความสูงหน้าต่างเริ่มต้น 732px จน "ตั้งค่า"
+                             ตกขอบล่างไปอยู่ใต้ scroll -->
+                        <!-- P2-L3: หัวกลุ่มเป็นป้ายข้อความเฉยๆ (ไม่พับ/ไม่กด) - IsHitTestVisible=False เพื่อไม่ให้คลิกทะลุไปเลือก TabItem -->
+                        <Border x:Name="GroupHeader" Margin="8,8,8,2" Padding="10,0,10,0" Height="30"
+                                Background="Transparent" IsHitTestVisible="False" controls:Nav.IsGroupHeader="True">
+                            <TextBlock Text="{Binding (controls:Nav.Group), RelativeSource={RelativeSource TemplatedParent}}"
+                                       Foreground="{DynamicResource Brush.Sidebar.TextSecondary}"
+                                       FontFamily="{StaticResource FontFamily.Primary}"
+                                       FontSize="12" FontWeight="Bold" Margin="2,0,0,0" VerticalAlignment="Center"/>
+                        </Border>
+
+                        <Border x:Name="Row" Height="38" CornerRadius="8" Margin="8,1"
+                                Background="Transparent"
+                                TextElement.Foreground="{TemplateBinding Foreground}">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <!-- UI-15: hover fade ด้วยชั้นนี้ (Opacity 120ms) แทนการสลับ Background ของ Row ทันที -->
+                                <Border x:Name="HoverFill" Grid.Column="0" Grid.ColumnSpan="2" CornerRadius="8"
+                                        Opacity="0" IsHitTestVisible="False"
+                                        Background="{DynamicResource Brush.Sidebar.BackgroundRaised}"/>
+
+                                <!-- แถบ accent ซ้ายมือบอกแถวที่เลือกอยู่ จำเป็นเพิ่มจากพื้นหลังที่เปลี่ยนสี
+                                     เพราะพื้น active เป็นส้มโปร่ง 16% ซึ่งบาง และมันเป็นตัวบอกสถานะตัวเดียว
+                                     ที่ยังเห็นชัดตอน sidebar หดเหลือแต่ไอคอน -->
+                                <Border x:Name="ActiveBar" Grid.Column="0" Grid.ColumnSpan="2"
+                                        Width="3" Height="20" CornerRadius="2"
+                                        HorizontalAlignment="Left" VerticalAlignment="Center"
+                                        Margin="-5,0,0,0" Visibility="Collapsed"
+                                        Background="{DynamicResource Brush.Accent.Default}"/>
+
+                                <controls:IconPresenter x:Name="RowIcon" Grid.Column="0"
+                                                        Icon="{Binding (controls:Nav.Icon), RelativeSource={RelativeSource TemplatedParent}}"
+                                                        IconSize="18" Margin="12,0,0,0"
+                                                        VerticalAlignment="Center"
+                                                        Foreground="{TemplateBinding Foreground}"/>
+
+                                <TextBlock x:Name="RowLabel" Grid.Column="1" Margin="12,0,12,0"
+                                           Text="{TemplateBinding Header}"
+                                           FontFamily="{StaticResource FontFamily.Primary}"
+                                           FontSize="13" FontWeight="Medium"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+
+                    <ControlTemplate.Triggers>
+                        <!-- แถวที่ไม่ได้ขึ้นกลุ่มใหม่ (Nav.Group ว่าง) ไม่ต้องเว้นที่ให้หัวข้อ -->
+                        <Trigger Property="controls:Nav.Group" Value="">
+                            <Setter TargetName="GroupHeader" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Sidebar.Text}"/>
+                            <Trigger.EnterActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverFill" Storyboard.TargetProperty="Opacity"
+                                                         To="1" Duration="{StaticResource Motion.Fast}"
+                                                         EasingFunction="{StaticResource Motion.EaseOut}"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.EnterActions>
+                            <Trigger.ExitActions>
+                                <BeginStoryboard>
+                                    <Storyboard>
+                                        <DoubleAnimation Storyboard.TargetName="HoverFill" Storyboard.TargetProperty="Opacity"
+                                                         To="0" Duration="{StaticResource Motion.Fast}"
+                                                         EasingFunction="{StaticResource Motion.EaseOut}"/>
+                                    </Storyboard>
+                                </BeginStoryboard>
+                            </Trigger.ExitActions>
+                        </Trigger>
+
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="HoverFill" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource Brush.Sidebar.ActiveBackground}"/>
+                            <Setter TargetName="ActiveBar" Property="Visibility" Value="Visible"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Light}"/>
+                        </Trigger>
+
+                        <!-- sidebar หด: เหลือแต่ไอคอนกลางแถว ข้อความและหัวข้อกลุ่มหายไป และแถวได้ ToolTip
+                             เป็นชื่อเมนูแทน ไม่งั้นไอคอนเปล่า ๆ จะเดาไม่ออกว่าอันไหนคืออะไร -->
+                        <DataTrigger Binding="{Binding (controls:Nav.IsCollapsed), RelativeSource={RelativeSource Self}}" Value="True">
+                            <Setter TargetName="RowLabel" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="GroupHeader" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="RowIcon" Property="Margin" Value="0"/>
+                            <Setter TargetName="RowIcon" Property="HorizontalAlignment" Value="Center"/>
+                            <Setter TargetName="RowIcon" Property="Grid.ColumnSpan" Value="2"/>
+                            <Setter Property="ToolTip" Value="{Binding Header, RelativeSource={RelativeSource Self}}"/>
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+</ResourceDictionary>

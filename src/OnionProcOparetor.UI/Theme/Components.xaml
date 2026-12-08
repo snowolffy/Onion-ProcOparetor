@@ -1,0 +1,178 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:OnionProcOparetor.UI.Controls"
+                    xmlns:svc="clr-namespace:OnionProcOparetor.UI.Services">
+    <!-- P2-U1: component มาตรฐาน (DialogShell, ConnectionBar, กล่องเต็มความกว้าง, ตารางเลื่อนได้)
+         merge เข้า Controls.xaml แล้ว - แอปที่ merge Controls.xaml ได้ครบโดยไม่ต้องแก้ App.xaml เพิ่ม
+         สีทั้งหมดเป็น DynamicResource ตามธีม (สว่าง/มืดสลับ runtime ได้) -->
+
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="Typography.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+    <!-- เวลาไทย: ใช้เป็น Converter ใน Binding ของคอลัมน์/tooltip -->
+    <svc:ThaiTimeConverter x:Key="ThaiTimeConverter"/>
+    <svc:ThaiTimeConverter x:Key="ThaiTimeSecondsConverter" Seconds="True"/>
+
+    <!-- ==================== DialogShell ====================
+         หัว (Title/Subtitle) · เนื้อหา (เลื่อนแนวตั้งเมื่อสูงเกิน) · แถบปุ่ม: ปุ่มอันตรายซ้ายสุด,
+         ปุ่มรอง+หลักชิดขวา (หลักขวาสุด) ตาม wireframe con-dialogs -->
+    <Style TargetType="controls:DialogShell">
+        <Setter Property="Background" Value="{DynamicResource Brush.Background.Card}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+        <Setter Property="FontFamily" Value="{StaticResource FontFamily.Primary}"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="Padding" Value="18,16"/>
+        <Setter Property="IsTabStop" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:DialogShell">
+                    <Border x:Name="Frame" Background="{TemplateBinding Background}"
+                            BorderBrush="Transparent" BorderThickness="0" CornerRadius="0">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+
+                            <Border x:Name="Header" Grid.Row="0" Visibility="Collapsed" Padding="18,12"
+                                    BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,0,0,1">
+                                <StackPanel>
+                                    <TextBlock Text="{TemplateBinding Title}" FontSize="15" FontWeight="SemiBold"
+                                               TextTrimming="CharacterEllipsis"
+                                               Foreground="{DynamicResource Brush.Text.Primary}"/>
+                                    <TextBlock x:Name="SubtitleText" Text="{TemplateBinding Subtitle}" FontSize="12"
+                                               Margin="0,2,0,0" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource Brush.Text.Secondary}"/>
+                                </StackPanel>
+                            </Border>
+
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="{TemplateBinding BodyScroll}"
+                                          HorizontalScrollBarVisibility="Disabled" Focusable="False">
+                                <ContentPresenter Margin="{TemplateBinding Padding}"/>
+                            </ScrollViewer>
+
+                            <Border x:Name="Footer" Grid.Row="2" Visibility="Collapsed" Padding="18,12"
+                                    Background="{DynamicResource Brush.Background.Primary}"
+                                    BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,1,0,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel x:Name="PART_Danger" Grid.Column="0" Orientation="Horizontal"/>
+                                    <StackPanel x:Name="PART_Actions" Grid.Column="2" Orientation="Horizontal"
+                                                KeyboardNavigation.TabNavigation="Local"/>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="HasHeader" Value="True">
+                            <Setter TargetName="Header" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="HasButtons" Value="True">
+                            <Setter TargetName="Footer" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="Subtitle" Value="">
+                            <Setter TargetName="SubtitleText" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <!-- ShowFrame (ใช้ใน DialogHost): กรอบ + มุมโค้งของตัวเอง ตัดมุมเนื้อหาด้วย Border เดียวกัน -->
+                        <Trigger Property="ShowFrame" Value="True">
+                            <Setter TargetName="Frame" Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+                            <Setter TargetName="Frame" Property="BorderThickness" Value="1"/>
+                            <Setter TargetName="Frame" Property="CornerRadius" Value="12"/>
+                            <Setter TargetName="Header" Property="CornerRadius" Value="11,11,0,0"/>
+                            <Setter TargetName="Footer" Property="CornerRadius" Value="0,0,11,11"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ==================== SplitPane: ตัวจับ ====================
+         P2-L1 ตาม wireframe p2-splitpane: ช่องว่างโปร่งใส 10px (พื้นที่ลาก) + ตัวจับทรงแคปซูล "กว้าง 4px" ยาว 44px กลางช่อง ·
+         เดิมใช้ GridSplitter ของ Fluent ทาสีทึบทั้งช่อง + ติดขอบการ์ดสองข้างจนดูหนา ~8px ·
+         ปกติสีขอบเข้ม · ชี้/ลาก = สีเน้น -->
+    <Style x:Key="SplitPaneSplitter" TargetType="GridSplitter">
+        <Setter Property="MinWidth" Value="0"/>
+        <Setter Property="MinHeight" Value="0"/>
+        <Setter Property="Padding" Value="0"/>
+        <Setter Property="Margin" Value="0"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Background" Value="Transparent"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="GridSplitter">
+                    <Border Background="{TemplateBinding Background}">
+                        <Border x:Name="Handle" Width="4" Height="44" CornerRadius="2"
+                                HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Background="{DynamicResource Brush.Border.Strong}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="ResizeDirection" Value="Rows">
+                            <Setter TargetName="Handle" Property="Width" Value="44"/>
+                            <Setter TargetName="Handle" Property="Height" Value="4"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Handle" Property="Background" Value="{DynamicResource Brush.Accent.Default}"/>
+                        </Trigger>
+                        <Trigger Property="IsDragging" Value="True">
+                            <Setter TargetName="Handle" Property="Background" Value="{DynamicResource Brush.Accent.Default}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ==================== ConnectionBar ====================
+         แถบเต็มความกว้างขอบล่าง ทั้งแถบเป็นปุ่ม (st-conn) · เชื่อมต่อ = จุดเขียว · รอ = ส้มเหลือง -->
+    <Style TargetType="controls:ConnectionBar">
+        <Setter Property="HorizontalAlignment" Value="Stretch"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="Height" Value="34"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="FontFamily" Value="{StaticResource FontFamily.Primary}"/>
+        <Setter Property="FontSize" Value="12"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="controls:ConnectionBar">
+                    <Border x:Name="Bd" Background="{DynamicResource Brush.Background.Card}"
+                            BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,1,0,0">
+                        <Grid Margin="16,0">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse x:Name="Dot" Width="8" Height="8" Fill="{DynamicResource Brush.Status.Warning}"
+                                         VerticalAlignment="Center"/>
+                                <TextBlock x:Name="Label" Margin="9,0,0,0" VerticalAlignment="Center"
+                                           Text="{TemplateBinding ConnectingText}"
+                                           Foreground="{DynamicResource Brush.Status.WarningText}"/>
+                            </StackPanel>
+                            <TextBlock HorizontalAlignment="Right" VerticalAlignment="Center" Text="รายละเอียด ›"
+                                       Foreground="{DynamicResource Brush.Text.Secondary}"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsConnectedShown" Value="True">
+                            <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource Brush.Status.Online}"/>
+                            <Setter TargetName="Label" Property="Text" Value="{Binding ConnectedText, RelativeSource={RelativeSource TemplatedParent}}"/>
+                            <Setter TargetName="Label" Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+                        </Trigger>
+                        <Trigger Property="IsConnectedShown" Value="False">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Badge.Warning.Background}"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Background.Primary}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

@@ -1,0 +1,400 @@
+@page "/users"
+@rendermode InteractiveServer
+@inherits AuthenticatedPageBase
+@inject ToastService Toasts
+
+<PageTitle>Users - OnionProcOparetor Online Console</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h2 class="heading2" style="margin:0">Users</h2>
+        <div class="page-subtitle">บัญชีที่เข้าใช้ Console ได้ - ทั้ง Console บนเครื่องและหน้าเว็บนี้</div>
+    </div>
+    <span class="spacer"></span>
+    <button class="btn btn-primary" @onclick="() => _addingUser = true">
+        <Icon Name="plus" Size="15" /> เพิ่มผู้ใช้
+    </button>
+</div>
+
+@if (_loading)
+{
+    @for (var i = 0; i < 3; i++) { <div class="skeleton skeleton-card"></div> }
+}
+else
+{
+    <div class="card-list narrow-only">
+        @foreach (var user in _users)
+        {
+            <div class="data-card" @key="user.Id"
+                 style="--data-card-accent: @(user.HasDefaultPassword ? "var(--danger)" : "var(--border)")">
+                <div class="data-card-head">
+                    <div style="flex:1; min-width:0">
+                        <div class="data-card-title">@user.DisplayName <span class="caption">(@user.Username)</span></div>
+                        <div class="data-card-sub">
+                            @(user.LastLoginAt is null ? "ยังไม่เคยเข้าใช้" : "เข้าใช้ล่าสุด ")
+                            @if (user.LastLoginAt is not null) { <TimeAgo Value="user.LastLoginAt.Value" /> }
+                        </div>
+                        <div class="data-card-badges">
+                        @* A built-in account that still has its default password is the single most useful
+                           fact on this page, so it gets a red badge instead of a "Yes" in a column that
+                           nobody scrolled far enough sideways to read. *@
+                        <span class="badge @(user.Role == "Admin" ? "badge-offline" : "badge-warning")">@user.RoleDisplay</span>
+                        @if (user.IsExpired)
+                        {
+                            <span class="badge badge-danger">หมดอายุแล้ว</span>
+                        }
+                        else if (user.ExpiresAt is not null)
+                        {
+                            <span class="badge badge-warning">หมดอายุ @ExpiryText(user)</span>
+                        }
+                        @if (user.HasDefaultPassword)
+                        {
+                            <span class="badge badge-danger">รหัสผ่าน default</span>
+                        }
+                        else if (user.IsBuiltIn)
+                        {
+                            <span class="badge badge-offline">built-in</span>
+                        }
+                        </div>
+                    </div>
+                    @* ถังขยะอยู่ในหัวการ์ด (P2-F2): เดิมอยู่ท้ายแถวปุ่มแล้วตกลงแถวใหม่ทิ้งช่องว่างใหญ่ใต้ปุ่มจัดการ *@
+                    @if (!user.IsBuiltIn && user.Username != Api.Username)
+                    {
+                        <button class="icon-btn icon-btn-danger icon-btn-compact" aria-label="ลบ @user.Username" title="ลบ @user.Username" @onclick="() => _deleting = user"><Icon Name="trash" Size="20" /></button>
+                    }
+                </div>
+
+                <div class="data-card-actions">
+                    <button class="btn btn-secondary btn-sm" @onclick="() => OpenRenameDisplayName(user)">แก้ชื่อที่แสดง</button>
+                    @if (!user.IsBuiltIn)
+                    {
+                        <button class="btn btn-secondary btn-sm" @onclick="() => OpenChangeRole(user)">แก้ Role / หมดอายุ</button>
+                        <button class="btn btn-secondary btn-sm" @onclick="() => OpenReset(user)">รีเซ็ตรหัสผ่าน</button>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="table-scroll wide-only">
+        @* ลำดับคอลัมน์ (C1, 2026-10-31): ชื่อที่แสดงอยู่ก่อน Username ตาม wireframe con-users.dc.html และให้
+           ตรงกับการ์ดมือถือด้านบน ซึ่งเอาชื่อที่แสดงขึ้นหัวการ์ดอยู่แล้ว (Username เป็นแค่ caption เล็กๆ) *@
+        <table>
+            <thead><tr><th>ชื่อที่แสดง</th><th>Username</th><th>Role</th><th>หมดอายุ</th><th>Created</th><th>Last Login</th><th></th></tr></thead>
+            <tbody>
+                @foreach (var user in _users)
+                {
+                    <tr @key="user.Id" class="@(user.HasDefaultPassword ? "row-attention" : "")">
+                        <td>@user.DisplayName</td>
+                        <td>
+                            <strong>@user.Username</strong>
+                            @* Built-in / รหัสผ่าน default ย้ายมาเป็นป้ายใต้ชื่อ (P2-F2) แทนสองคอลัมน์ที่ดันปุ่มจัดการหลุดจอ 1280 *@
+                            @if (user.HasDefaultPassword) { <span class="badge badge-danger">รหัสผ่าน default</span> }
+                            else if (user.IsBuiltIn) { <span class="badge badge-offline">built-in</span> }
+                        </td>
+                        <td><span class="badge @(user.Role == "Admin" ? "badge-offline" : "badge-warning")">@user.RoleDisplay</span></td>
+                        <td>@if (user.ExpiresAt is null) { <span class="caption">—</span> } else { @ExpiryText(user) @if (user.IsExpired) { <span class="badge badge-danger">หมดแล้ว</span> } }</td>
+                        <td><TimeAgo Value="user.CreatedAt" /></td>
+                        <td>@if (user.LastLoginAt is not null) { <TimeAgo Value="user.LastLoginAt.Value" /> } else { <span class="caption">ยังไม่เคย</span> }</td>
+                        <td class="actions-cell">
+                            <div style="display:flex; gap:.3rem; align-items:center; flex-wrap:wrap">
+                                <button class="btn btn-secondary btn-sm" @onclick="() => OpenRenameDisplayName(user)">แก้ชื่อที่แสดง</button>
+                                @if (!user.IsBuiltIn)
+                                {
+                                    <button class="btn btn-secondary btn-sm" @onclick="() => OpenChangeRole(user)">แก้ Role / หมดอายุ</button>
+                                    @* ข้อความ (C1, 2026-10-31): ใช้ "รีเซ็ตรหัสผ่าน"/"ลบ" แบบเดียวกับการ์ดมือถือด้านบน
+                                       และตรงกับ wireframe con-users.dc.html - ตารางจอกว้างเคยเป็นภาษาอังกฤษล้วน
+                                       (RESET PASSWORD/DELETE) ซึ่งไม่ตรงกับทุกที่อื่นในแอปนี้ *@
+                                    <button class="btn btn-secondary btn-sm" @onclick="() => OpenReset(user)">รีเซ็ตรหัสผ่าน</button>
+                                    @if (user.Username != Api.Username) {
+<button class="icon-btn icon-btn-danger" aria-label="ลบ @user.Username" title="ลบ @user.Username" @onclick="() => _deleting = user"><Icon Name="trash" Size="20" /></button>
+}
+                                }
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@if (_addingUser)
+{
+    <ModalShell Title="เพิ่มผู้ใช้" OnClose="CloseAdd">
+        <div class="form-row"><label>Username</label><input type="text" @bind="_newUsername" autocomplete="off" /></div>
+        <div class="form-row"><label>ชื่อที่แสดง (ว่างไว้ = ใช้ Username)</label><input type="text" @bind="_newDisplayName" autocomplete="off" /></div>
+        <div class="form-row">
+            <label>Role</label>
+            <select @bind="_newRole">
+                <option value="0">Admin</option>
+                <option value="1">Teacher</option>
+                <option value="2">ผู้คุมสอบ</option>
+            </select>
+        </div>
+        @if (_newRole == 2)
+        {
+            <div class="form-row">
+                <label>ผู้คุมสอบเห็นรอบไหน</label>
+                <select @bind="_newScope">
+                    <option value="0">เห็นเฉพาะรอบที่มอบหมาย</option>
+                    <option value="1">เห็นทุกรอบที่กำลังสอบ</option>
+                </select>
+            </div>
+        }
+        <div class="form-row">
+            <label><input type="checkbox" @bind="_newHasExpiry" /> หมดอายุ</label>
+            @if (_newHasExpiry) { <input type="datetime-local" @bind="_newExpiry" /> }
+        </div>
+        <div class="form-row"><label>Password (อย่างน้อย 8 ตัวอักษร)</label><input type="password" @bind="_newPassword" autocomplete="new-password" /></div>
+        @if (!string.IsNullOrEmpty(_addError)) { <div class="error-text">@_addError</div> }
+        <div class="toolbar" style="margin-bottom:0">
+            <span class="spacer"></span>
+            <button class="btn btn-secondary" @onclick="CloseAdd">ยกเลิก</button>
+            <button class="btn btn-primary" @onclick="CreateUserAsync">สร้าง</button>
+        </div>
+    </ModalShell>
+}
+
+@if (_resettingUser is not null)
+{
+    <ModalShell Title="@($"ตั้งรหัสผ่านใหม่ - {_resettingUser.Username}")" OnClose="() => _resettingUser = null">
+        <div class="form-row"><label>รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)</label><input type="password" @bind="_resetPassword" autocomplete="new-password" /></div>
+        @if (!string.IsNullOrEmpty(_resetError)) { <div class="error-text">@_resetError</div> }
+        <div class="toolbar" style="margin-bottom:0">
+            <span class="spacer"></span>
+            <button class="btn btn-secondary" @onclick="() => _resettingUser = null">ยกเลิก</button>
+            <button class="btn btn-primary" @onclick="ResetPasswordAsync">ตั้งรหัสผ่าน</button>
+        </div>
+    </ModalShell>
+}
+
+@* WP4 (2026-10-30): เจ้าของบัญชีแก้เองได้ Admin แก้ให้คนอื่นได้ - ไม่เช็ค role ที่หน้านี้ (ให้ Server
+   ตัดสิน 403 เอง) ปุ่มเปิด modal นี้เปิดให้ทุก row เสมอ ถ้า Teacher กดแก้ของคนอื่นจะได้ error กลับมา *@
+@if (_renamingUser is not null)
+{
+    <ModalShell Title="@($"แก้ชื่อที่แสดง - {_renamingUser.Username}")" OnClose="() => _renamingUser = null">
+        <div class="form-row"><label>ชื่อที่แสดง</label><input type="text" @bind="_renameDisplayName" autocomplete="off" /></div>
+        @if (!string.IsNullOrEmpty(_renameError)) { <div class="error-text">@_renameError</div> }
+        <div class="toolbar" style="margin-bottom:0">
+            <span class="spacer"></span>
+            <button class="btn btn-secondary" @onclick="() => _renamingUser = null">ยกเลิก</button>
+            <button class="btn btn-primary" @onclick="RenameDisplayNameAsync">บันทึก</button>
+        </div>
+    </ModalShell>
+}
+
+@* WP4b (2026-10-30): เปลี่ยน role ของบัญชี - Admin เท่านั้น ไม่เปิดปุ่มนี้ให้บัญชี built-in (Server
+   ปฏิเสธเสมออยู่แล้ว แต่ซ่อนปุ่มไว้เลยดีกว่าให้กดแล้วเจอ error) *@
+@if (_changingRoleUser is not null)
+{
+    <ModalShell Title="@($"แก้ Role / หมดอายุ - {_changingRoleUser.Username}")" OnClose="() => _changingRoleUser = null">
+        <div class="form-row">
+            <label>Role</label>
+            <select @bind="_newRoleValue" disabled="@_changingRoleUser.IsBuiltIn">
+                <option value="0">Admin</option>
+                <option value="1">Teacher</option>
+                <option value="2">ผู้คุมสอบ</option>
+            </select>
+        </div>
+        @if (_newRoleValue == 2)
+        {
+            <div class="form-row">
+                <label>ผู้คุมสอบเห็นรอบไหน</label>
+                <select @bind="_newScopeValue">
+                    <option value="0">เห็นเฉพาะรอบที่มอบหมาย</option>
+                    <option value="1">เห็นทุกรอบที่กำลังสอบ</option>
+                </select>
+            </div>
+        }
+        <div class="form-row">
+            <label><input type="checkbox" @bind="_roleHasExpiry" disabled="@_changingRoleUser.IsBuiltIn" /> หมดอายุ</label>
+            @if (_roleHasExpiry) { <input type="datetime-local" @bind="_roleExpiry" /> }
+        </div>
+        @if (!string.IsNullOrEmpty(_roleError)) { <div class="error-text">@_roleError</div> }
+        <div class="toolbar" style="margin-bottom:0">
+            <span class="spacer"></span>
+            <button class="btn btn-secondary" @onclick="() => _changingRoleUser = null">ยกเลิก</button>
+            <button class="btn btn-primary" @onclick="ChangeRoleAsync">บันทึก</button>
+        </div>
+    </ModalShell>
+}
+
+@* Same reasoning as the rule delete: irreversible, one tap away from RESET PASSWORD, and it removes
+   someone's access to the whole console. *@
+@if (_deleting is not null)
+{
+    <ConfirmDialog Title="@($"ลบ {_deleting.Username}?")"
+                   Message="@($"บัญชี \"{_deleting.Username}\" จะถูกลบถาวร และจะเข้าใช้ Console ไม่ได้อีก")"
+                   ConfirmText="ลบผู้ใช้"
+                   OnCancel="() => _deleting = null"
+                   OnConfirm="DeleteConfirmedAsync" />
+}
+
+@code {
+    private List<UserDto> _users = new();
+    private bool _loading = true;
+
+    private bool _addingUser;
+    private string _newUsername = string.Empty;
+    private string _newDisplayName = string.Empty;
+    private string _newPassword = string.Empty;
+    private int _newRole;
+    private int _newScope;
+    private bool _newHasExpiry;
+    private DateTime? _newExpiry = DateTime.Now.AddDays(1).Date.AddHours(17);
+    private string? _addError;
+
+    private UserDto? _resettingUser;
+    private string _resetPassword = string.Empty;
+    private string? _resetError;
+
+    private UserDto? _deleting;
+
+    private UserDto? _renamingUser;
+    private string _renameDisplayName = string.Empty;
+    private string? _renameError;
+
+    private UserDto? _changingRoleUser;
+    private int _newRoleValue;
+    private int _newScopeValue;
+    private bool _roleHasExpiry;
+    private DateTime? _roleExpiry;
+    private string? _roleError;
+
+    private static int RoleToInt(string role) => role switch { "Teacher" => 1, "Proctor" => 2, _ => 0 };
+
+    // เวลาที่ Server เก็บเป็น UTC -> แสดงเป็นเวลาท้องถิ่นของเครื่องที่รัน OnlineConsole
+    private static DateTime ToLocal(DateTime utc) => DateTime.SpecifyKind(utc, DateTimeKind.Utc).ToLocalTime();
+    private static string ExpiryText(UserDto u) => ThaiTime.Format(u.ExpiresAt!.Value);
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadAsync();
+        _loading = false;
+    }
+
+    private async Task LoadAsync() => _users = await Api.GetUsersAsync();
+
+    private void CloseAdd()
+    {
+        // Clearing the fields on close, not only on success: reopening the dialog and finding a
+        // half-typed username from an abandoned attempt is confusing, and leaving a typed password
+        // sitting in circuit state for the rest of the session is worse.
+        _addingUser = false;
+        _newUsername = _newDisplayName = _newPassword = string.Empty;
+        _newRole = 0;
+        _newScope = 0;
+        _newHasExpiry = false;
+        _addError = null;
+    }
+
+    private void OpenReset(UserDto user)
+    {
+        _resettingUser = user;
+        _resetPassword = string.Empty;
+        _resetError = null;
+    }
+
+    private void OpenRenameDisplayName(UserDto user)
+    {
+        _renamingUser = user;
+        _renameDisplayName = user.DisplayName;
+        _renameError = null;
+    }
+
+    private async Task CreateUserAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_newUsername)) { _addError = "ต้องกรอก username"; return; }
+        if (_newPassword.Length < 8) { _addError = "Password ต้องยาวอย่างน้อย 8 ตัวอักษร"; return; }
+
+        DateTimeOffset? expiresAt = null;
+        if (_newHasExpiry)
+        {
+            if (_newExpiry is null) { _addError = "กรุณาเลือกวันเวลาหมดอายุ"; return; }
+            expiresAt = new DateTimeOffset(DateTime.SpecifyKind(_newExpiry.Value, DateTimeKind.Local));
+        }
+
+        var (ok, message) = await Api.CreateUserAsync(_newUsername, _newPassword, _newDisplayName, _newRole, expiresAt, _newRole == 2 ? _newScope : 0);
+        if (!ok) { _addError = message; return; }
+
+        var created = _newUsername;
+        CloseAdd();
+        Toasts.Success($"สร้างผู้ใช้ {created} แล้ว");
+        await LoadAsync();
+    }
+
+    private async Task RenameDisplayNameAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_renameDisplayName)) { _renameError = "ต้องกรอกชื่อที่แสดง"; return; }
+
+        var (ok, message) = await Api.UpdateDisplayNameAsync(_renamingUser!.Id, _renameDisplayName);
+        if (!ok) { _renameError = message; return; }
+
+        _renamingUser = null;
+        Toasts.Success("แก้ชื่อที่แสดงแล้ว");
+        await LoadAsync();
+    }
+
+    private void OpenChangeRole(UserDto user)
+    {
+        _changingRoleUser = user;
+        _newRoleValue = RoleToInt(user.Role);
+        _newScopeValue = user.ProctorScope == "AllActive" ? 1 : 0;
+        _roleHasExpiry = user.ExpiresAt is not null;
+        _roleExpiry = user.ExpiresAt is { } e ? ToLocal(e) : DateTime.Now.AddDays(1).Date.AddHours(17);
+        _roleError = null;
+    }
+
+    private async Task ChangeRoleAsync()
+    {
+        var user = _changingRoleUser!;
+        if (_newRoleValue != RoleToInt(user.Role))
+        {
+            var (roleOk, roleMessage) = await Api.UpdateUserRoleAsync(user.Id, _newRoleValue);
+            if (!roleOk) { _roleError = roleMessage; return; }
+        }
+
+        DateTimeOffset? expiresAt = null;
+        if (_roleHasExpiry)
+        {
+            if (_roleExpiry is null) { _roleError = "กรุณาเลือกวันเวลาหมดอายุ"; return; }
+            expiresAt = new DateTimeOffset(DateTime.SpecifyKind(_roleExpiry.Value, DateTimeKind.Local));
+        }
+        var (ok, message) = await Api.UpdateUserAccessAsync(user.Id, expiresAt, _newRoleValue == 2 ? _newScopeValue : 0);
+        if (!ok) { _roleError = message; return; }
+
+        _changingRoleUser = null;
+        Toasts.Success("บันทึก role / วันหมดอายุแล้ว");
+        await LoadAsync();
+    }
+
+    private async Task DeleteConfirmedAsync()
+    {
+        var user = _deleting!;
+        _deleting = null;
+
+        var (ok, message) = await Api.DeleteUserAsync(user.Id);
+        Toasts.Result(ok, $"ลบผู้ใช้ {user.Username} แล้ว", "ลบผู้ใช้ไม่สำเร็จ", message);
+        await LoadAsync();
+    }
+
+    private async Task ResetPasswordAsync()
+    {
+        if (_resetPassword.Length < 8) { _resetError = "Password ต้องยาวอย่างน้อย 8 ตัวอักษร"; return; }
+
+        var (ok, message) = await Api.ResetUserPasswordAsync(_resettingUser!.Id, _resetPassword);
+        if (!ok) { _resetError = message; return; }
+
+        var username = _resettingUser.Username;
+        _resettingUser = null;
+        _resetPassword = string.Empty;
+
+        // The old version silently closed the dialog with no confirmation at all, which is
+        // indistinguishable from "the dialog crashed" - and reloading was missing too, so the
+        // "Default Password" column kept showing stale state.
+        Toasts.Success($"ตั้งรหัสผ่านใหม่ให้ {username} แล้ว");
+        await LoadAsync();
+    }
+}

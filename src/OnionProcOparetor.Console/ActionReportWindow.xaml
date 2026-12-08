@@ -1,0 +1,137 @@
+﻿<UserControl x:Class="OnionProcOparetor.Console.ActionReportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI">
+    <!-- UI-3c (2026-11-03): เดิมเป็น Window ของตัวเอง (Show แบบไม่ modal ซ้อนบน Dashboard) - ย้ายมาเป็น
+         UserControl ใน DialogHost ขนาดใหญ่ตามที่ roadmap UI-3c สั่ง ("dialog ใหญ่: ActionReportWindow")
+         ผลคือครูดูตารางเครื่องหลังหน้านี้ไม่ได้พร้อมกันแล้ว (DialogHost มีพื้นมืดทับกันคลิกทะลุ) - ยัง
+         ปิดได้ตลอดเวลาแม้ยังรอผลไม่ครบเหมือนเดิม (คำสั่งทำงานต่อที่ Server ไม่ขึ้นกับหน้านี้) -->
+    <UserControl.Resources>
+        <!-- ใช้สไตล์ตารางชุดเดียวกับ DashboardWindow เพื่อให้หน้าตาเป็นระบบเดียวกันทั้ง Console -->
+        <Style x:Key="ReportGridColumnHeaderStyle" TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="{DynamicResource Brush.Background.Primary}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+            <Setter Property="FontFamily" Value="{StaticResource FontFamily.Primary}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="Padding" Value="10,8"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+        <Style x:Key="ReportGridRowStyle" TargetType="DataGridRow">
+            <Setter Property="Background" Value="Transparent"/>
+            <!-- tooltip ระดับแถว - ครู hover ตรงไหนของแถวก็เห็น error message ได้ทันที -->
+            <Setter Property="ToolTip" Value="{Binding TooltipText}"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background">
+                        <Setter.Value>
+                            <SolidColorBrush Color="{DynamicResource Color.Accent.Light}" Opacity="0.15"/>
+                        </Setter.Value>
+                    </Setter>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ReportGridCellStyle" TargetType="DataGridCell">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="FontFamily" Value="{StaticResource FontFamily.Primary}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource Brush.Background.Primary}"/>
+                    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="RowStatusBadge" TargetType="ContentControl" BasedOn="{StaticResource StatusBadge}">
+            <Setter Property="Tag" Value="{Binding StatusTag}"/>
+            <Setter Property="Content" Value="{Binding StatusText}"/>
+        </Style>
+
+        <!-- ปุ่มยกเลิกต่อแถว - โชว์เฉพาะแถวที่ยังรอผล (IsPending) และมี CommandId แล้วเท่านั้น
+             (โหมด Sending ยังไม่มี CommandId ให้ยกเลิกด้วยซ้ำ - ดู CancelButton_Click ที่กันไว้อีกชั้น) -->
+        <Style x:Key="RowCancelButtonStyle" TargetType="Button" BasedOn="{StaticResource ButtonSecondary}">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsPending}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
+    <!-- P2-C1: ใช้ DialogShell (ใหญ่ 760) · ตารางอยู่ในกล่องเต็มความกว้าง ล้นแล้วเลื่อนแนวนอนได้ -->
+    <controls:DialogShell x:Name="Shell" ShowFrame="True" Width="760" MaxWidth="820">
+        <StackPanel>
+            <!-- ==================== สรุปผลรวม ==================== -->
+            <Border CornerRadius="10" Padding="14"
+                    Background="{DynamicResource Brush.Background.Primary}"
+                    BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="1">
+                <StackPanel>
+                    <TextBlock x:Name="SummaryText" FontSize="15" FontWeight="SemiBold"
+                               Foreground="{DynamicResource Brush.Text.Primary}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="PendingIndicatorText" Margin="0,6,0,0" FontSize="12"
+                               Foreground="{DynamicResource Brush.Accent.Dark}" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
+
+            <!--
+                ==================== ตารางผลรายเครื่อง ====================
+                EnableRowVirtualization + VirtualizationMode=Recycling สำคัญมากสำหรับเคส 40 เครื่อง:
+                DataGrid สร้าง visual tree เฉพาะแถวที่มองเห็นจริงแล้วหมุนเวียนใช้ซ้ำตอน scroll
+            -->
+            <DataGrid x:Name="ResultsGrid" Style="{StaticResource ScrollDataGrid}" Margin="0,12,0,0"
+                      MinHeight="200" MaxHeight="340"
+                      SelectionMode="Single" SelectionUnit="FullRow"
+                      SelectionChanged="ResultsGrid_SelectionChanged"
+                      Background="Transparent"
+                      RowHeight="36"
+                      EnableRowVirtualization="True" EnableColumnVirtualization="True"
+                      VirtualizingPanel.IsVirtualizing="True"
+                      VirtualizingPanel.VirtualizationMode="Recycling"
+                      ScrollViewer.CanContentScroll="True"
+                      ColumnHeaderStyle="{StaticResource ReportGridColumnHeaderStyle}"
+                      RowStyle="{StaticResource ReportGridRowStyle}"
+                      CellStyle="{StaticResource ReportGridCellStyle}">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="สถานะ" Width="110">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <ContentControl Style="{StaticResource RowStatusBadge}"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <DataGridTextColumn Header="ชื่อเครื่อง" Width="160" Binding="{Binding MachineName}"/>
+                    <DataGridTextColumn Header="รหัสเครื่อง (GUID)" Width="250" Binding="{Binding ClientGuid}"/>
+                    <DataGridTextColumn Header="รายละเอียด" Width="*" MinWidth="200" Binding="{Binding Message}"/>
+
+                    <DataGridTemplateColumn Header="" Width="110">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate>
+                                <Button Content="ยกเลิกคำสั่งนี้" Style="{StaticResource RowCancelButtonStyle}"
+                                        Padding="10,2" FontSize="11" VerticalAlignment="Center"
+                                        Click="CancelButton_Click"/>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- รายละเอียดของแถวที่เลือก - เผื่อข้อความยาวเกินกว่าจะอ่านจบใน tooltip/คอลัมน์ -->
+            <Border Margin="0,12,0,0" CornerRadius="8" Padding="12"
+                    Background="{DynamicResource Brush.Background.Primary}"
+                    BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="1">
+                <TextBlock x:Name="SelectedDetailText" TextWrapping="Wrap" MinHeight="32"
+                           Style="{StaticResource Caption}"
+                           Text="เลือกแถวเพื่อดูรายละเอียดของเครื่องนั้น"/>
+            </Border>
+        </StackPanel>
+        <controls:DialogShell.Buttons>
+            <Button x:Name="CloseButton" Content="ปิด" controls:DialogShell.Role="Primary" Click="CloseButton_Click"/>
+        </controls:DialogShell.Buttons>
+    </controls:DialogShell>
+</UserControl>

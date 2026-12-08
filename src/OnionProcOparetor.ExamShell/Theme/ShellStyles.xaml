@@ -1,0 +1,234 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- สไตล์เฉพาะ Exam Shell (ไม่มีในไลบรารี UI): ตัวเลือกคำตอบ, ปุ่มเลขข้อ, ปุ่มโปร่งบนแถบหัวเข้ม
+         สีทั้งหมดอ้าง token ของไลบรารี (DynamicResource) ตามที่ wireframe ระบุว่า "เทา = placeholder" -->
+
+    <!-- ตัวเลือกคำตอบ: ToggleButton ที่หน้าตาเป็นแถบกว้าง · Tag="multi" = ช่องสี่เหลี่ยมติ๊กถูก, ไม่งั้น = วงกลม -->
+    <Style x:Key="ExamOption" TargetType="ToggleButton">
+        <Setter Property="Background" Value="{DynamicResource Brush.Background.Card}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}"/>
+        <Setter Property="FontSize" Value="16"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Left"/>
+        <Setter Property="Focusable" Value="True"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Bd" MinHeight="52" CornerRadius="10" BorderThickness="1.5" Padding="16,8"
+                            Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid Width="20" Height="20" Margin="0,0,12,0" VerticalAlignment="Center">
+                                <Ellipse x:Name="Dot" StrokeThickness="2" Stroke="{DynamicResource Brush.Text.Secondary}" Fill="Transparent"/>
+                                <Ellipse x:Name="DotOn" Width="10" Height="10" Fill="{DynamicResource Brush.Accent.Default}" Visibility="Collapsed"/>
+                                <Border x:Name="Box" CornerRadius="4" BorderThickness="2" Visibility="Collapsed"
+                                        BorderBrush="{DynamicResource Brush.Text.Secondary}" Background="Transparent"/>
+                                <Path x:Name="Tick" Visibility="Collapsed" Stroke="{DynamicResource Brush.Accent.OnAccent}" StrokeThickness="2.2"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M5,10.5 L8.5,14 L15,6.5"/>
+                            </Grid>
+                            <ContentPresenter Grid.Column="1" VerticalAlignment="Center"
+                                              TextElement.Foreground="{TemplateBinding Foreground}"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Tag" Value="multi">
+                            <Setter TargetName="Dot" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Box" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Row.Hover}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent.Default}"/>
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Badge.Accent.Background}"/>
+                            <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource Brush.Accent.Default}"/>
+                            <Setter TargetName="DotOn" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsChecked" Value="True"/>
+                                <Condition Property="Tag" Value="multi"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="DotOn" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Brush.Accent.Default}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Brush.Accent.Default}"/>
+                            <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                        </MultiTrigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.55"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- P2-E7 (q8): การ์ดตัวเลือกที่มีรูป - วงกลม/ช่องติ๊กอยู่มุมซ้ายบน ใต้ลงมาเป็นรูป (เนื้อหาจัดเองใน code) -->
+    <Style x:Key="ExamOptionCard" TargetType="ToggleButton">
+        <Setter Property="Background" Value="{DynamicResource Brush.Background.Card}"/>
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <Setter Property="VerticalContentAlignment" Value="Stretch"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Border x:Name="Bd" CornerRadius="10" BorderThickness="1.5" Padding="10"
+                            Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}">
+                        <Grid>
+                            <ContentPresenter TextElement.Foreground="{TemplateBinding Foreground}"/>
+                            <Grid Width="20" Height="20" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="2,1,0,0" IsHitTestVisible="False">
+                                <Ellipse x:Name="Dot" StrokeThickness="2" Stroke="{DynamicResource Brush.Text.Secondary}" Fill="Transparent"/>
+                                <Ellipse x:Name="DotOn" Width="10" Height="10" Fill="{DynamicResource Brush.Accent.Default}" Visibility="Collapsed"/>
+                                <Border x:Name="Box" CornerRadius="4" BorderThickness="2" Visibility="Collapsed"
+                                        BorderBrush="{DynamicResource Brush.Text.Secondary}" Background="Transparent"/>
+                                <Path x:Name="Tick" Visibility="Collapsed" Stroke="{DynamicResource Brush.Accent.OnAccent}" StrokeThickness="2.2"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M5,10.5 L8.5,14 L15,6.5"/>
+                            </Grid>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Tag" Value="multi">
+                            <Setter TargetName="Dot" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Box" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Row.Hover}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent.Default}"/>
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Badge.Accent.Background}"/>
+                            <Setter TargetName="Dot" Property="Stroke" Value="{DynamicResource Brush.Accent.Default}"/>
+                            <Setter TargetName="DotOn" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsChecked" Value="True"/>
+                                <Condition Property="Tag" Value="multi"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="DotOn" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="Box" Property="Background" Value="{DynamicResource Brush.Accent.Default}"/>
+                            <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Brush.Accent.Default}"/>
+                            <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                        </MultiTrigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.55"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ปุ่มเลขข้อในแถบนำทาง · Tag: "" ปกติ | "done" ตอบแล้ว | "on" ข้อปัจจุบัน | "lock" ย้อนไม่ได้ -->
+    <Style x:Key="NavCell" TargetType="Button">
+        <Setter Property="Width" Value="32"/>
+        <Setter Property="Height" Value="32"/>
+        <Setter Property="FontSize" Value="13"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" CornerRadius="8" BorderThickness="1.5"
+                            Background="{DynamicResource Brush.Background.Card}"
+                            BorderBrush="{DynamicResource Brush.Border.Strong}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Tag" Value="done">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Badge.Online.Background}"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Status.Online}"/>
+                        </Trigger>
+                        <Trigger Property="Tag" Value="lock">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Background.Sunken}"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Border.Default}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+                        </Trigger>
+                        <Trigger Property="Tag" Value="on">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Accent.Default}"/>
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent.Default}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Accent.OnAccent}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ปุ่มใหญ่ของ Shell (หน้านักเรียนต้องกดง่าย) ต่อยอดจาก ButtonPrimary/ButtonSecondary ของไลบรารี -->
+    <Style x:Key="ShellButtonPrimary" TargetType="Button" BasedOn="{StaticResource ButtonPrimary}">
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="Padding" Value="20,11"/>
+    </Style>
+    <Style x:Key="ShellButtonSecondary" TargetType="Button" BasedOn="{StaticResource ButtonSecondary}">
+        <Setter Property="FontSize" Value="15"/>
+        <Setter Property="Padding" Value="20,11"/>
+    </Style>
+
+    <!-- ปุ่มโปร่งบนแถบหัวเข้ม (ยกมือ) -->
+    <Style x:Key="HeaderButton" TargetType="Button">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Sidebar.Text}"/>
+        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Cursor" Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd" CornerRadius="8" BorderThickness="1.5" Padding="16,6"
+                            BorderBrush="{DynamicResource Brush.Sidebar.TextSecondary}" Background="Transparent">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource Brush.Sidebar.BackgroundRaised}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- P2-E3: การ์ดกลางจอแบบ sign-in (p2-shell-signin) - ขอบบนสีหลัก 4px · เงาแยกเป็น Border ด้านหลัง
+         (DropShadowEffect บนการ์ดเองทำให้ตัวหนังสือทั้งการ์ดเบลอ - บทเรียน P2-T1) -->
+    <Style x:Key="SignInCard" TargetType="ContentControl">
+        <Setter Property="Padding" Value="30,26"/>
+        <Setter Property="Focusable" Value="False"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ContentControl">
+                    <Grid>
+                        <Border CornerRadius="12" IsHitTestVisible="False" Background="{DynamicResource Brush.Background.Card}">
+                            <Border.Effect>
+                                <DropShadowEffect BlurRadius="36" ShadowDepth="10" Direction="270" Opacity="0.2" Color="Black"/>
+                            </Border.Effect>
+                        </Border>
+                        <Border CornerRadius="12" BorderThickness="0,4,0,0" Padding="{TemplateBinding Padding}"
+                                Background="{DynamicResource Brush.Background.Card}"
+                                BorderBrush="{DynamicResource Brush.Accent.Default}">
+                            <ContentPresenter/>
+                        </Border>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ป้ายชนิดตัวเล็ก (tag ในการ์ด) -->
+    <Style x:Key="TagPill" TargetType="Border">
+        <Setter Property="CornerRadius" Value="999"/>
+        <Setter Property="Padding" Value="10,3"/>
+        <Setter Property="Background" Value="{DynamicResource Brush.Badge.Accent.Background}"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+    </Style>
+</ResourceDictionary>

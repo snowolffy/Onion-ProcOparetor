@@ -1,0 +1,328 @@
+<!--
+    Icons.xaml - port ของชุดไอคอนเส้น 31 ตัวจาก
+    src/OnionProcOparetor.OnlineConsole/Components/Icon.razor (Feather/Lucide-style)
+    มาเป็น Geometry ของ WPF เพื่อให้ Console (WPF) กับ OnlineConsole (Blazor) วาดไอคอน
+    รูปทรงเดียวกันเป๊ะ ๆ ไม่ใช่ต่างคนต่างมีไอคอนของตัวเอง
+
+    *** สองไฟล์นี้ต้อง sync กันเสมอ *** เพิ่ม/แก้ไอคอนใน Icon.razor เมื่อไหร่ ต้องแก้ที่นี่ด้วย
+    (และกลับกัน) ทุก geometry อยู่บน canvas ขนาด 24x24 หน่วย เท่ากับ viewBox="0 0 24 24" ของ SVG
+    ตัวเส้น (stroke width / cap / join) ไม่ได้อยู่ในไฟล์นี้ - IconPresenter เป็นคนกำหนด
+
+    กติกาการแปลงแบบตรงตัว (mechanical) ที่ใช้ทั้งไฟล์:
+      line x1 y1 x2 y2       ->  LineGeometry StartPoint="x1,y1" EndPoint="x2,y2"
+      circle cx cy r         ->  EllipseGeometry Center="cx,cy" RadiusX="r" RadiusY="r"
+      rect x y w h rx        ->  RectangleGeometry Rect="x,y,w,h" RadiusX="rx" RadiusY="rx"
+      path d="..."           ->  PathGeometry Figures="..."  (คัดลอก d มาตรง ๆ - Path Markup
+                                 Syntax ของ WPF รับ M L H V C S Q T A Z ทั้ง absolute/relative
+                                 เหมือน SVG สำหรับคำสั่งเท่าที่ชุดนี้ใช้)
+      polyline points="a b c d"  ->  PathGeometry Figures="M a,b L c,d"     (ไม่ปิดรูป)
+      polygon  points="a b c d"  ->  PathGeometry Figures="M a,b L c,d Z"   (ปิดรูปด้วย Z)
+
+    หมายเหตุ 1: GeometryGroup ตั้งต้นเป็น FillRule="EvenOdd" ซึ่งที่นี่ไม่มีผลอะไรเพราะทุกอย่างถูก
+    "ตีเส้น" (stroke) ไม่ได้ "ถม" (fill) แต่ใส่ FillRule="Nonzero" ไว้ทุกกลุ่มให้ชัดเจน เผื่อวันหลัง
+    มีใครเอาไปถมสีแล้วงงว่าทำไมรูตรงกลางหาย
+
+    หมายเหตุ 2 (สำคัญ): SVG วาดเส้นยาวศูนย์อย่าง <line x1="3" y1="6" x2="3.01" y2="6"/> ออกมาเป็น
+    "จุด" ได้เพราะ stroke-linecap="round" แต่ WPF วาดเส้นแบบเดียวกันออกมาเป็น "ไม่มีอะไรเลย"
+    (degenerate segment ถูกทิ้ง แม้ตั้ง round cap แล้วก็ตาม) จุดพวกนี้เลยถูกแทนด้วย EllipseGeometry
+    ที่พิกัดเดิม เพื่อให้จุดโผล่จริง ๆ - มีผลกับ list / alert-triangle / info / wifi
+
+    รัศมีของจุดพวกนี้ตั้งไว้ 0.1 (เล็กมากแต่ไม่ใช่ 0) โดยตั้งใจ: วงกลมรัศมีเกือบศูนย์พอถูกตีเส้นหนา t
+    จะกลายเป็น "จุดทึบเส้นผ่านศูนย์กลาง ~t" ซึ่งตรงกับที่ SVG ทำกับ round cap พอดี = จุดหนักเท่าเส้น
+    เสมอทุกขนาด ถ้าตั้งรัศมีใหญ่กว่านี้ (เช่น 1) จุดจะโตเป็นสองเท่าของเส้นตอนไอคอนขนาดปกติ และพอไอคอน
+    ใหญ่มาก ๆ เส้นจะบางจนจุดกลายเป็น "วงแหวนกลวง" (ทดสอบที่ 140px แล้วเห็นชัด) ส่วนที่ไม่ใช้ 0 ตรง ๆ
+    เพราะกลัวโดนตัดทิ้งแบบเดียวกับ degenerate line - 0.1 ยืนยันแล้วว่าวาดออกที่ 16/20/24/32 และ 140
+-->
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- monitor -->
+    <GeometryGroup x:Key="Icon.Monitor" FillRule="Nonzero">
+        <RectangleGeometry Rect="2,3,20,14" RadiusX="2" RadiusY="2"/>
+        <LineGeometry StartPoint="8,21" EndPoint="16,21"/>
+        <LineGeometry StartPoint="12,17" EndPoint="12,21"/>
+    </GeometryGroup>
+
+    <!-- list - จุดสามจุดซ้ายมือเป็น degenerate line ใน SVG ดูหมายเหตุ 2 ด้านบน -->
+    <GeometryGroup x:Key="Icon.List" FillRule="Nonzero">
+        <LineGeometry StartPoint="8,6" EndPoint="21,6"/>
+        <LineGeometry StartPoint="8,12" EndPoint="21,12"/>
+        <LineGeometry StartPoint="8,18" EndPoint="21,18"/>
+        <EllipseGeometry Center="3,6" RadiusX="0.1" RadiusY="0.1"/>
+        <EllipseGeometry Center="3,12" RadiusX="0.1" RadiusY="0.1"/>
+        <EllipseGeometry Center="3,18" RadiusX="0.1" RadiusY="0.1"/>
+    </GeometryGroup>
+
+    <!-- file-text -->
+    <GeometryGroup x:Key="Icon.FileText" FillRule="Nonzero">
+        <PathGeometry Figures="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+        <PathGeometry Figures="M14,2 L14,8 L20,8"/>
+        <LineGeometry StartPoint="16,13" EndPoint="8,13"/>
+        <LineGeometry StartPoint="16,17" EndPoint="8,17"/>
+    </GeometryGroup>
+
+    <!-- clock -->
+    <GeometryGroup x:Key="Icon.Clock" FillRule="Nonzero">
+        <EllipseGeometry Center="12,12" RadiusX="10" RadiusY="10"/>
+        <PathGeometry Figures="M12,6 L12,12 L16,14"/>
+    </GeometryGroup>
+
+    <!-- users -->
+    <GeometryGroup x:Key="Icon.Users" FillRule="Nonzero">
+        <PathGeometry Figures="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/>
+        <EllipseGeometry Center="9,7" RadiusX="4" RadiusY="4"/>
+        <PathGeometry Figures="M23 21v-2a4 4 0 0 0-3-3.87"/>
+        <PathGeometry Figures="M16 3.13a4 4 0 0 1 0 7.75"/>
+    </GeometryGroup>
+
+    <!-- search -->
+    <GeometryGroup x:Key="Icon.Search" FillRule="Nonzero">
+        <EllipseGeometry Center="11,11" RadiusX="8" RadiusY="8"/>
+        <LineGeometry StartPoint="21,21" EndPoint="16.65,16.65"/>
+    </GeometryGroup>
+
+    <!-- video -->
+    <GeometryGroup x:Key="Icon.Video" FillRule="Nonzero">
+        <PathGeometry Figures="M23,7 L16,12 L23,17 L23,7 Z"/>
+        <RectangleGeometry Rect="1,5,15,14" RadiusX="2" RadiusY="2"/>
+    </GeometryGroup>
+
+    <!-- settings -->
+    <GeometryGroup x:Key="Icon.Settings" FillRule="Nonzero">
+        <EllipseGeometry Center="12,12" RadiusX="3" RadiusY="3"/>
+        <PathGeometry Figures="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    </GeometryGroup>
+
+    <!-- log-out -->
+    <GeometryGroup x:Key="Icon.LogOut" FillRule="Nonzero">
+        <PathGeometry Figures="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+        <PathGeometry Figures="M16,17 L21,12 L16,7"/>
+        <LineGeometry StartPoint="21,12" EndPoint="9,12"/>
+    </GeometryGroup>
+
+    <!-- menu -->
+    <GeometryGroup x:Key="Icon.Menu" FillRule="Nonzero">
+        <LineGeometry StartPoint="3,6" EndPoint="21,6"/>
+        <LineGeometry StartPoint="3,12" EndPoint="21,12"/>
+        <LineGeometry StartPoint="3,18" EndPoint="21,18"/>
+    </GeometryGroup>
+
+    <!-- inbox -->
+    <GeometryGroup x:Key="Icon.Inbox" FillRule="Nonzero">
+        <PathGeometry Figures="M22,12 L16,12 L14,15 L10,15 L8,12 L2,12"/>
+        <PathGeometry Figures="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
+    </GeometryGroup>
+
+    <!-- more-horizontal -->
+    <GeometryGroup x:Key="Icon.MoreHorizontal" FillRule="Nonzero">
+        <EllipseGeometry Center="12,12" RadiusX="1.6" RadiusY="1.6"/>
+        <EllipseGeometry Center="19,12" RadiusX="1.6" RadiusY="1.6"/>
+        <EllipseGeometry Center="5,12" RadiusX="1.6" RadiusY="1.6"/>
+    </GeometryGroup>
+
+    <!-- sun -->
+    <GeometryGroup x:Key="Icon.Sun" FillRule="Nonzero">
+        <EllipseGeometry Center="12,12" RadiusX="4" RadiusY="4"/>
+        <LineGeometry StartPoint="12,1" EndPoint="12,3"/>
+        <LineGeometry StartPoint="12,21" EndPoint="12,23"/>
+        <LineGeometry StartPoint="4.22,4.22" EndPoint="5.64,5.64"/>
+        <LineGeometry StartPoint="18.36,18.36" EndPoint="19.78,19.78"/>
+        <LineGeometry StartPoint="1,12" EndPoint="3,12"/>
+        <LineGeometry StartPoint="21,12" EndPoint="23,12"/>
+        <LineGeometry StartPoint="4.22,19.78" EndPoint="5.64,18.36"/>
+        <LineGeometry StartPoint="18.36,5.64" EndPoint="19.78,4.22"/>
+    </GeometryGroup>
+
+    <!-- moon -->
+    <GeometryGroup x:Key="Icon.Moon" FillRule="Nonzero">
+        <PathGeometry Figures="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+    </GeometryGroup>
+
+    <!-- shield -->
+    <GeometryGroup x:Key="Icon.Shield" FillRule="Nonzero">
+        <PathGeometry Figures="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+    </GeometryGroup>
+
+    <!-- shield-off -->
+    <GeometryGroup x:Key="Icon.ShieldOff" FillRule="Nonzero">
+        <PathGeometry Figures="M19.69 14a6.9 6.9 0 0 0 .31-2V5l-8-3-3.16 1.18"/>
+        <PathGeometry Figures="M4.73 4.73 4 5v7c0 6 8 10 8 10a20.3 20.3 0 0 0 5.62-4.38"/>
+        <LineGeometry StartPoint="2,2" EndPoint="22,22"/>
+    </GeometryGroup>
+
+    <!-- alert-triangle - จุดใต้ขีดตกใจเป็น degenerate line ใน SVG ดูหมายเหตุ 2 -->
+    <GeometryGroup x:Key="Icon.AlertTriangle" FillRule="Nonzero">
+        <PathGeometry Figures="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+        <LineGeometry StartPoint="12,9" EndPoint="12,13"/>
+        <EllipseGeometry Center="12,17" RadiusX="0.1" RadiusY="0.1"/>
+    </GeometryGroup>
+
+    <!-- check-circle -->
+    <GeometryGroup x:Key="Icon.CheckCircle" FillRule="Nonzero">
+        <PathGeometry Figures="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+        <PathGeometry Figures="M22,4 L12,14.01 L9,11.01"/>
+    </GeometryGroup>
+
+    <!-- x-circle -->
+    <GeometryGroup x:Key="Icon.XCircle" FillRule="Nonzero">
+        <EllipseGeometry Center="12,12" RadiusX="10" RadiusY="10"/>
+        <LineGeometry StartPoint="15,9" EndPoint="9,15"/>
+        <LineGeometry StartPoint="9,9" EndPoint="15,15"/>
+    </GeometryGroup>
+
+    <!-- info - จุดบนหัว i เป็น degenerate line ใน SVG ดูหมายเหตุ 2 -->
+    <GeometryGroup x:Key="Icon.Info" FillRule="Nonzero">
+        <EllipseGeometry Center="12,12" RadiusX="10" RadiusY="10"/>
+        <LineGeometry StartPoint="12,16" EndPoint="12,12"/>
+        <EllipseGeometry Center="12,8" RadiusX="0.1" RadiusY="0.1"/>
+    </GeometryGroup>
+
+    <!-- x -->
+    <GeometryGroup x:Key="Icon.X" FillRule="Nonzero">
+        <LineGeometry StartPoint="18,6" EndPoint="6,18"/>
+        <LineGeometry StartPoint="6,6" EndPoint="18,18"/>
+    </GeometryGroup>
+
+    <!-- refresh-cw -->
+    <GeometryGroup x:Key="Icon.RefreshCw" FillRule="Nonzero">
+        <PathGeometry Figures="M23,4 L23,10 L17,10"/>
+        <PathGeometry Figures="M1,20 L1,14 L7,14"/>
+        <PathGeometry Figures="M3.51 9a9 9 0 0 1 14.85-3.36L23 10"/>
+        <PathGeometry Figures="M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/>
+    </GeometryGroup>
+
+    <!-- wifi - จุดล่างสุดเป็น degenerate line ใน SVG ดูหมายเหตุ 2 -->
+    <GeometryGroup x:Key="Icon.Wifi" FillRule="Nonzero">
+        <PathGeometry Figures="M5 12.55a11 11 0 0 1 14.08 0"/>
+        <PathGeometry Figures="M1.42 9a16 16 0 0 1 21.16 0"/>
+        <PathGeometry Figures="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+        <EllipseGeometry Center="12,20" RadiusX="0.1" RadiusY="0.1"/>
+    </GeometryGroup>
+
+    <!-- power -->
+    <GeometryGroup x:Key="Icon.Power" FillRule="Nonzero">
+        <PathGeometry Figures="M18.36 6.64a9 9 0 1 1-12.73 0"/>
+        <LineGeometry StartPoint="12,2" EndPoint="12,12"/>
+    </GeometryGroup>
+
+    <!-- trash -->
+    <GeometryGroup x:Key="Icon.Trash" FillRule="Nonzero">
+        <PathGeometry Figures="M3,6 L5,6 L21,6"/>
+        <PathGeometry Figures="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+    </GeometryGroup>
+
+    <!-- edit -->
+    <GeometryGroup x:Key="Icon.Edit" FillRule="Nonzero">
+        <PathGeometry Figures="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+        <PathGeometry Figures="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4z"/>
+    </GeometryGroup>
+
+    <!-- plus -->
+    <GeometryGroup x:Key="Icon.Plus" FillRule="Nonzero">
+        <LineGeometry StartPoint="12,5" EndPoint="12,19"/>
+        <LineGeometry StartPoint="5,12" EndPoint="19,12"/>
+    </GeometryGroup>
+
+    <!-- send -->
+    <GeometryGroup x:Key="Icon.Send" FillRule="Nonzero">
+        <LineGeometry StartPoint="22,2" EndPoint="11,13"/>
+        <PathGeometry Figures="M22,2 L15,22 L11,13 L2,9 L22,2 Z"/>
+    </GeometryGroup>
+
+    <!-- chevron-left -->
+    <GeometryGroup x:Key="Icon.ChevronLeft" FillRule="Nonzero">
+        <PathGeometry Figures="M15,18 L9,12 L15,6"/>
+    </GeometryGroup>
+
+    <!-- chevron-right -->
+    <GeometryGroup x:Key="Icon.ChevronRight" FillRule="Nonzero">
+        <PathGeometry Figures="M9,18 L15,12 L9,6"/>
+    </GeometryGroup>
+
+    <!-- activity -->
+    <GeometryGroup x:Key="Icon.Activity" FillRule="Nonzero">
+        <PathGeometry Figures="M22,12 L18,12 L15,21 L9,3 L6,12 L2,12"/>
+    </GeometryGroup>
+
+    <!-- grid - ตัวที่ 32 เพิ่มทีหลัง (2026-09-09) สำหรับเมนู LIVE VIEW ซึ่งเป็นกำแพงจอแบบ CCTV
+         ฝั่ง OnlineConsole ยังไม่มีหน้านี้ (12-tile grid ถูกถอดออกเพราะแบนด์วิดท์ 2026-09-04) แต่
+         เพิ่ม case "grid" ไว้ใน Icon.razor ด้วยเพื่อรักษาสัญญา "สองไฟล์ต้องมีชุดเดียวกันเสมอ" -->
+    <GeometryGroup x:Key="Icon.Grid" FillRule="Nonzero">
+        <RectangleGeometry Rect="3,3,7,7"/>
+        <RectangleGeometry Rect="14,3,7,7"/>
+        <RectangleGeometry Rect="14,14,7,7"/>
+        <RectangleGeometry Rect="3,14,7,7"/>
+    </GeometryGroup>
+
+    <!-- minus / square - ปุ่มย่อและปุ่มขยายในแถบหัวหน้าต่างที่เราวาดเอง (AppDialogWindow)
+         เพิ่มพร้อมกันทั้งสองฝั่งตามสัญญา "Icons.xaml กับ Icon.razor ต้องมีชุดเดียวกันเสมอ" -->
+    <GeometryGroup x:Key="Icon.Minus" FillRule="Nonzero">
+        <LineGeometry StartPoint="5,12" EndPoint="19,12"/>
+    </GeometryGroup>
+
+    <GeometryGroup x:Key="Icon.Square" FillRule="Nonzero">
+        <RectangleGeometry Rect="3,3,18,18" RadiusX="2" RadiusY="2"/>
+    </GeometryGroup>
+
+    <!-- UI-4 (2026-11-04): ไอคอน "layout-dashboard" ของ Lucide - ใช้กับแท็บ "หน้าแรก" ใน sidebar ของ
+         Console (DashboardWindow.xaml HomeTabItem) แทน "activity" เดิมที่ยืมมาใช้ชั่วคราว -->
+    <GeometryGroup x:Key="Icon.LayoutDashboard" FillRule="Nonzero">
+        <RectangleGeometry Rect="3,3,7,9" RadiusX="1" RadiusY="1"/>
+        <RectangleGeometry Rect="14,3,7,5" RadiusX="1" RadiusY="1"/>
+        <RectangleGeometry Rect="14,12,7,9" RadiusX="1" RadiusY="1"/>
+        <RectangleGeometry Rect="3,16,7,5" RadiusX="1" RadiusY="1"/>
+    </GeometryGroup>
+
+    <!-- UI-4 (2026-11-04): ไอคอน "loader-circle" ของ Lucide - วงแหวนตัวหมุนโหลด (ใช้แทน Path arc
+         แบบวาดเองเดิมใน MainWindow.xaml LoadingOverlay - ดู Controls/LoadingSpinner.xaml) -->
+    <GeometryGroup x:Key="Icon.LoaderCircle" FillRule="Nonzero">
+        <PathGeometry Figures="M21 12a9 9 0 1 1-6.219-8.56"/>
+    </GeometryGroup>
+
+    <!-- UI-9 (2026-11-04): ไอคอน "square-pen" ของ Lucide - ปุ่มเปิด/ปิดกล่องเครื่องมือเขียนบนแถบส่งจอครู -->
+    <GeometryGroup x:Key="Icon.SquarePen" FillRule="Nonzero">
+        <PathGeometry Figures="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
+        <PathGeometry Figures="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z"/>
+    </GeometryGroup>
+
+    <!-- UI-9 (2026-11-04): ไอคอน "maximize-2" ของ Lucide - ปุ่มกางแถบส่งจอครูจากสถานะหุบ -->
+    <GeometryGroup x:Key="Icon.Maximize2" FillRule="Nonzero">
+        <PathGeometry Figures="M15 3h6v6"/>
+        <PathGeometry Figures="M21 3 14 10"/>
+        <PathGeometry Figures="M9 21H3v-6"/>
+        <PathGeometry Figures="M3 21l7-7"/>
+    </GeometryGroup>
+
+    <!-- UI-9 (2026-11-04): ไอคอน "minimize-2" ของ Lucide - ปุ่มหุบแถบส่งจอครู -->
+    <GeometryGroup x:Key="Icon.Minimize2" FillRule="Nonzero">
+        <PathGeometry Figures="M14 10 21 3"/>
+        <PathGeometry Figures="M20 10h-6V4"/>
+        <PathGeometry Figures="M3 21l7-7"/>
+        <PathGeometry Figures="M4 14h6v6"/>
+    </GeometryGroup>
+
+    <!-- UI-9 (2026-11-04): ไอคอน "pencil" ของ Lucide - เครื่องมือปากกาในกล่องเครื่องมือเขียนบนจอครู -->
+    <GeometryGroup x:Key="Icon.Pencil" FillRule="Nonzero">
+        <PathGeometry Figures="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>
+        <PathGeometry Figures="m15 5 4 4"/>
+    </GeometryGroup>
+
+    <!-- UI-9 (2026-11-04): ไอคอน "mouse-pointer-2" ของ Lucide - เครื่องมือ "เมาส์ปกติ" (คลิกทะลุ ไม่วาด) -->
+    <GeometryGroup x:Key="Icon.MousePointer2" FillRule="Nonzero">
+        <PathGeometry Figures="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z"/>
+    </GeometryGroup>
+
+    <!-- UI-9 (2026-11-04): ไอคอน "highlighter" ของ Lucide - เครื่องมือไฮไลต์ในกล่องเครื่องมือเขียนบนจอครู -->
+    <GeometryGroup x:Key="Icon.Highlighter" FillRule="Nonzero">
+        <PathGeometry Figures="m9 11-6 6v3h9l3-3"/>
+        <PathGeometry Figures="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>
+    </GeometryGroup>
+
+    <!-- UI-9 (2026-11-04): ไอคอน "eraser" ของ Lucide - เครื่องมือยางลบในกล่องเครื่องมือเขียนบนจอครู -->
+    <GeometryGroup x:Key="Icon.Eraser" FillRule="Nonzero">
+        <PathGeometry Figures="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/>
+        <PathGeometry Figures="M22 21H7"/>
+        <PathGeometry Figures="m5 11 9 9"/>
+    </GeometryGroup>
+
+</ResourceDictionary>

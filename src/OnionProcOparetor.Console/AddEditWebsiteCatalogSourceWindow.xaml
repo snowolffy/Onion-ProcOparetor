@@ -1,0 +1,31 @@
+﻿<UserControl x:Class="OnionProcOparetor.Console.AddEditWebsiteCatalogSourceWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI">
+    <!-- UI-3b: UserControl · เรียกจาก WebsiteCatalogSourcesWindow (ShowViaHost เลือก host ให้เอง)
+         P2-C1: ใช้ DialogShell -->
+    <controls:DialogShell x:Name="Shell" ShowFrame="True" Width="520">
+        <StackPanel>
+            <TextBlock Text="ชื่อ" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+            <TextBox x:Name="NameBox" Style="{StaticResource RoundedTextBox}" Margin="0,0,0,12"
+                     ToolTip="ชื่อที่ตั้งเอง เช่น 'Fortnite Block List'"/>
+
+            <TextBlock Text="URL ของแหล่งข้อมูล" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+            <TextBox x:Name="SourceUrlBox" Style="{StaticResource RoundedTextBox}" Margin="0,0,0,12"
+                     ToolTip="URL ของไฟล์ hosts-file หรือ domain list ทีละบรรทัด (raw text)"/>
+
+            <TextBlock Text="จำนวนโดเมนสูงสุด" Style="{StaticResource Label}" Margin="0,0,0,4"/>
+            <TextBox x:Name="MaxEntriesBox" Style="{StaticResource RoundedTextBox}" Margin="0,0,0,12"
+                     ToolTip="ถ้า list ที่ดึงมามีโดเมนเกินจำนวนนี้ จะไม่ import อะไรเลย (กันเผลอชี้ไป list ที่ใหญ่เกินจะใช้ได้จริง)"/>
+
+            <CheckBox x:Name="IsEnabledCheckBox" Content="เปิดใช้งานแหล่งนี้ (ซิงก์อัตโนมัติทุก 24 ชม.)"
+                      Foreground="{DynamicResource Brush.Text.Primary}"/>
+            <TextBlock x:Name="StatusText" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,10,0,0"/>
+        </StackPanel>
+        <controls:DialogShell.Buttons>
+            <Button Content="ยกเลิก" controls:DialogShell.Role="Secondary" Click="CancelButton_Click"/>
+            <Button Content="บันทึก" controls:DialogShell.Role="Primary"
+                    Click="SaveButton_Click" controls:DialogHost.IsDefaultButton="True"/>
+        </controls:DialogShell.Buttons>
+    </controls:DialogShell>
+</UserControl>

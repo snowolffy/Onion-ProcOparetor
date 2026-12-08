@@ -1,0 +1,21 @@
+<Application x:Class="OnionProcOparetor.ExamShell.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ThemeMode="Light"
+             ShutdownMode="OnExplicitShutdown">
+    <!-- Exam Shell ใช้ธีมสว่าง + สีส้มตายตัวเหมือน AgentTray (ไม่สลับธีม) จึง merge ตรงๆ ไม่ผ่าน ThemeService
+         ข้ามแอสเซมบลีต้องใช้ pack URI เต็มรูป (เหมือน AgentTray/App.xaml) -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/OnionProcOparetor.UI;component/Theme/Colors.Light.xaml"/>
+                <ResourceDictionary Source="pack://application:,,,/OnionProcOparetor.UI;component/Theme/Accent.Light.xaml"/>
+                <ResourceDictionary Source="pack://application:,,,/OnionProcOparetor.UI;component/Theme/Icons.xaml"/>
+                <ResourceDictionary Source="pack://application:,,,/OnionProcOparetor.UI;component/Theme/Logos.xaml"/>
+                <ResourceDictionary Source="pack://application:,,,/OnionProcOparetor.UI;component/Theme/Typography.xaml"/>
+                <ResourceDictionary Source="pack://application:,,,/OnionProcOparetor.UI;component/Theme/Controls.xaml"/>
+                <ResourceDictionary Source="Theme/ShellStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

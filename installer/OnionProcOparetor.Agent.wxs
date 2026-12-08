@@ -1,0 +1,627 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  WiX v5 - Client Agent installer only (student lab machines). Split out of the old single
+  3-mode OnionProcOparetor.wxs (2026-08-10, "Stable 1" item 1) specifically so lab machines never
+  see a Server/Console option at all, and so this product's Feature selection is a plain
+  unconditional Level="1" - no MODE property, no ModeDlg, no Level/Condition workaround. See
+  installer/OnionProcOparetor.ServerConsole.wxs for the Server+Console counterpart - the two
+  products are fully independent (separate UpgradeCode/ProductCode, separate INSTALLFOLDER,
+  separate ARP entry) so they can be installed side by side on the same machine without
+  colliding. installer/CustomActions/*.ps1 (setup-client.ps1, check-uninstall-password.ps1,
+  delete-reg-runkey.ps1) are shared, unmodified scripts - none of them ever referenced MODE.
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util"
+     xmlns:fire="http://wixtoolset.org/schemas/v4/wxs/firewall"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
+
+  <?ifndef PublishDir?>
+  <?define PublishDir="..\publish"?>
+  <?endif?>
+
+  <Package Name="Onion ProcOparetor Agent"
+            Manufacturer="OnionProcOparetor"
+            Version="1.2.7.0"
+            UpgradeCode="3E2C7EE3-F6AA-49E1-AB2B-D28627DD8F79"
+            Scope="perMachine"
+            InstallerVersion="500">
+
+    <SummaryInformation Keywords="Installer" Description="Onion ProcOparetor Agent Setup" />
+    <!-- บั๊กจริงที่เจอ (2026-08-20): ทั้ง Directory.Build.props's <Version> และ Package's Version="..."
+         ด้านบนนี้ไม่เคยถูก bump เลยตั้งแต่ split installer (2026-08-10) - อยู่ที่ "1.2.5.0" คงที่ทุก build
+         ProductCode ยังสุ่มใหม่ทุกครั้ง (ไม่ได้ระบุ Id="..." ให้ Package) แต่ MajorUpgrade's default
+         AllowSameVersionUpgrades="no" จะไม่ trigger RemoveExistingProducts เลยถ้า ProductVersion ของ MSI
+         ใหม่เท่ากับที่ติดตั้งอยู่เป๊ะๆ (แค่ FileVersion ของไฟล์ข้างในต่างกัน ซึ่ง Windows Installer ไม่เอามา
+         เทียบตอนตัดสินใจว่าเป็น "upgrade" หรือเปล่า - ดูจาก ProductVersion เท่านั้น) ผลคือทุกครั้งที่ build
+         ใหม่แล้วลงทับ Windows Installer มองว่าเป็นคนละ product กับที่ติดตั้งอยู่ (ProductCode ไม่ตรง, ไม่มี
+         version ให้เทียบว่าใหม่กว่า) เลยไม่ขึ้น "Update" ใน UI แต่ทำตัวเหมือนลงโปรแกรมใหม่แยกต่างหาก
+         (registration ค้างซ้อนกันหลาย ProductCode ใต้ UpgradeCode เดียวกัน) - ตรงกับอาการที่เจอจริงตอน
+         field test พอดี แก้ด้วย AllowSameVersionUpgrades="yes" ให้ MSI ยัง treat เป็น upgrade เสมอแม้
+         ProductVersion จะเท่าเดิม (อาศัย ProductCode ที่สุ่มใหม่ทุก build แทน) - ไม่ต้องพึ่งการ bump Version
+         ด้วยมือทุกรอบ build อีกต่อไป -->
+    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." AllowSameVersionUpgrades="yes" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- ==================== Branding ==================== -->
+    <Icon Id="AppIcon.ico" SourceFile="Assets\icon.ico" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
+    <!-- ขอกลับไปใช้ banner/dialog bitmap ค่า default ของ WiX เองก่อน (ของ custom ที่เคยใส่ไว้ดูแปลกๆ -
+         feedback จาก field test 2026-08-20) - ไม่ override WixUIBannerBmp/WixUIDialogBmp เลย -->
+    <!-- <WixVariable Id="WixUIBannerBmp" Value="Assets\banner.bmp" /> -->
+    <!-- <WixVariable Id="WixUIDialogBmp" Value="Assets\dialog.bmp" /> -->
+
+    <!-- ==================== Properties (wizard answers) ====================
+         ServerConnDlg collects SERVERIP/SERVERPORT as two separate fields (IP or hostname +
+         numeric port) for a friendlier form - SERVERADDR itself is not user-facing, it's
+         recomputed as "[SERVERIP]:[SERVERPORT]" on Next (see ServerConnDlg's Next button below)
+         purely so SetupClientProps/setup-client.ps1's BaseUrl format in appsettings.json
+         ("http://<SERVERADDR>") never had to change. Default host is "localhost" (not blank) so
+         a stray Next-click before typing anything still resolves to something valid. -->
+    <Property Id="SERVERADDR" Value="localhost:8787" Secure="yes" />
+    <Property Id="SERVERIP" Value="localhost" Secure="yes" />
+    <Property Id="SERVERPORT" Value="8787" Secure="yes" />
+
+    <!-- Fallback (Tailscale) address - optional, unlike SERVERIP above: no default Value, blank
+         FALLBACKSERVERIP means "feature disabled" all the way through (ServerConnDlg leaves it
+         blank -> setup-client.ps1 sees an empty IP-part -> never patches FallbackBaseUrl into
+         appsettings.json -> Worker's ServerSettings.FallbackBaseUrl stays null -> Worker never
+         switches). Same "IP/host + port -> recomputed host:port" pattern as SERVERADDR/SERVERIP/
+         SERVERPORT, for the same reason (setup-client.ps1's -FallbackServerAddr arg format). -->
+    <Property Id="FALLBACKSERVERADDR" Secure="yes" />
+    <Property Id="FALLBACKSERVERIP" Secure="yes" />
+    <Property Id="FALLBACKSERVERPORT" Value="8787" Secure="yes" />
+
+    <!-- รหัสฉุกเฉิน TOTP (WP3-4, 2026-10-31) - Base32 secret ที่ Console สร้าง/rotate ไว้แล้ว (ปุ่ม
+         "แสดง QR..."/"เปลี่ยน secret ใหม่..." ในหน้าตั้งค่า) ไม่มี UI wizard field ให้พิมพ์ (ต่างจาก
+         SERVERADDR/UNINSTPWD1 ด้านบนที่มี dialog ของตัวเอง) - ตั้งใจให้ส่งผ่าน command line เท่านั้น
+         (เช่น `msiexec /i OnionAgent.msi SERVERADDR=... EMERGENCYTOTPSECRET=<base32key> /quiet`)
+         เพราะเป็นค่าที่ต้องเหมือนกันทุกเครื่องในการ deploy รอบเดียว พิมพ์ผ่าน UI ทีละเครื่อง 40 รอบ
+         เสี่ยงพิมพ์ผิดมากกว่า - ไม่มี default (ว่าง = ปิดฟีเจอร์นี้ไปเลยสำหรับเครื่องนั้น ไม่ hard-fail) -->
+    <Property Id="EMERGENCYTOTPSECRET" Secure="yes" />
+
+    <Property Id="UNINSTPWD1" Secure="yes" />
+    <Property Id="UNINSTPWD2" Secure="yes" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="Launch Onion ProcOparetor Agent" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1" />
+    <Property Id="WIXUI_EXITDIALOGOPTIONALTEXT" Value="Look for the Onion Agent icon in the system tray after your next sign-in." />
+
+    <!-- ซ่อน ARP entry อัตโนมัติของ MSI เอง ใช้ synthetic ARP entry ของเราเอง
+         (UninstallArpEntryComponent ข้างล่าง) แทน ที่ชี้ไปที่ OnionProcOparetor.UninstallHelper.exe
+         ก่อน (โชว์ popup รหัสผ่านได้จริงเพราะถูก Explorer เรียกตรงๆ) แล้วค่อยยิง msiexec /x {ProductCode}
+         ตัวจริงต่อเบื้องหลังเอง - [ProductCode] เดิมยังใช้งานได้ปกติสำหรับ msiexec /x โดยตรง -->
+    <Property Id="ARPSYSTEMCOMPONENT" Value="1" />
+
+    <!-- ==================== Uninstall-time properties ====================
+         UNINSTPWD: password typed on the uninstall command line (msiexec /x ... UNINSTPWD=xxx),
+         checked against the guard file's salt+hash - see UNINSTALLAUTHFLAG below. This gate is
+         Agent-only (lab machines share one admin account) - dropped entirely from the
+         Server+Console product, see that .wxs's own comment. -->
+    <Property Id="UNINSTPWD" Secure="yes" />
+
+    <!-- Declarative (AppSearch) bridge: CheckUninstallPasswordHeadless (an external EXE-launch
+         CustomAction, no way to write MSI properties directly) communicates pass/fail by
+         creating or not creating this marker file; FileSearch reads its existence into
+         UNINSTALLAUTHFLAG before LaunchConditions runs. Hardcoded to this product's own
+         INSTALLFOLDER path rather than [INSTALLFOLDER] because this all has to happen before
+         AppSearch/CostFinalize, i.e. before the Directory table graph is resolved. -->
+    <Property Id="UNINSTALLAUTHFLAG">
+      <DirectorySearch Id="UninstallAuthFlagDirSearch" Path="[ProgramFiles64Folder]Onion ProcOparetor Agent">
+        <FileSearch Id="UninstallAuthFlagFileSearch" Name="uninstall-auth-ok.flag" />
+      </DirectorySearch>
+    </Property>
+
+    <!-- ==================== Directory layout ====================
+         Distinct folder name ("Onion ProcOparetor Agent", not "Onion ProcOparetor") so this
+         product can be installed side by side with OnionProcOparetor.ServerConsole.wxs's product
+         on the same machine without either one's files/ARP entry colliding with the other's. -->
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Onion ProcOparetor Agent">
+        <Directory Id="ClientDir" Name="Client" />
+        <Directory Id="ClientTrayDir" Name="ClientTray" />
+        <Directory Id="ExamShellDir" Name="ExamShell" />
+        <Directory Id="CustomActionsDir" Name="CustomActions" />
+        <Directory Id="UninstallHelperDir" Name="UninstallHelper" />
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="AppProgramMenuFolder" Name="Onion ProcOparetor Agent" />
+    </StandardDirectory>
+
+    <!-- ==================== Feature ====================
+         Single unconditional feature - no MODE property, no Level/Condition dance. This product
+         only ever installs the Client Agent + AgentTray payload. -->
+    <!-- AllowAbsent="no" (ลอก pattern มาจาก CommonFeature เดิมที่ต้องมีเสมอไม่ว่า mode ไหน) ถูกลบออก -
+         ไม่จำเป็นต้องมีอยู่แล้วเพราะมี Feature เดียวครอบคลุมทั้ง product (ไม่มี feature อื่นให้เลือก/ไม่
+         เลือกแข่งกันเหมือนตอนที่ยังมี MODE property) เป็น simplification เฉยๆ ไม่ใช่ bug fix - อาการ
+         "uninstall แล้วไฟล์ยังอยู่ครบ" ที่เจอจริง (2026-08-11) สาเหตุจริงคือ Windows Installer's
+         shared-component reference counting ไปเจอ product registration ผีจากการ install/uninstall
+         ซ้ำๆ หลายรอบระหว่าง test session นี้เอง (component GUID ที่ WiX gen จาก Guid="*" เสถียรข้าม
+         build แต่ ProductCode สุ่มใหม่ทุกรอบ - ยืนยันจาก `Get-CimInstance Win32_Product` เจอ
+         "Onion ProcOparetor Agent"/"Onion ProcOparetor" ค้างอยู่หลาย ProductCode พร้อมกันจริงๆ) ไม่ใช่
+         บั๊กใน .wxs นี้เอง - ล้าง phantom registration พวกนั้นแล้วปัญหาหายเอง ไม่เกี่ยวกับ AllowAbsent เลย -->
+    <Feature Id="MainFeature" Level="1" Display="hidden">
+      <ComponentRef Id="CustomActionsComponent" />
+      <ComponentGroupRef Id="UninstallHelperFiles" />
+      <ComponentRef Id="UninstallHelperExeComponent" />
+      <ComponentRef Id="UninstallArpEntryComponent" />
+      <ComponentGroupRef Id="ClientFiles" />
+      <ComponentGroupRef Id="ClientTrayFiles" />
+      <ComponentRef Id="AgentExeComponent" />
+      <ComponentRef Id="AgentTrayExeComponent" />
+    </Feature>
+
+    <!-- M0-5 (2026-11-10): ช่องว่างสำหรับ Exam Shell (โปรเจกต์ WPF ที่จะสร้างใน M1-3) - ยังไม่มีไฟล์/component
+         ใดๆ ใส่ ComponentGroupRef + ComponentRef จริงตอน M1-6 ห้ามใช้ <Level> Condition (บทเรียน 2026-08-10
+         ดูคอมเมนต์ใน OnionProcOparetor.ServerConsole.wxs) Level="1" คงที่ ไม่มี UI เลือก feature ใน MSI นี้ จึงลง
+         พร้อม MainFeature เสมอ (Exam Shell เปิดใช้จริงหรือไม่คุมด้วยสวิตช์โมดูลฝั่ง Server ตาม M0-4 ไม่ใช่ MSI) -->
+    <Feature Id="ExamShellFeature" Level="1" Display="hidden">
+      <ComponentGroupRef Id="ExamShellFiles" />
+    </Feature>
+
+    <!-- ==================== Harvested files ==================== -->
+    <ComponentGroup Id="ClientFiles" Directory="ClientDir">
+      <Files Include="$(var.PublishDir)\OnionProcOparetor.Agent\**">
+        <Exclude Files="$(var.PublishDir)\OnionProcOparetor.Agent\OnionProcOparetor.Agent.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <ComponentGroup Id="ClientTrayFiles" Directory="ClientTrayDir">
+      <Files Include="$(var.PublishDir)\OnionProcOparetor.AgentTray\**">
+        <Exclude Files="$(var.PublishDir)\OnionProcOparetor.AgentTray\OnionProcOparetor.AgentTray.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <!-- M1-6: Exam Shell (WPF เต็มจอตอนสอบ) ลงที่ [INSTALLFOLDER]\ExamShell\ ข้าง Client/ClientTray - harvest
+         ทั้งโฟลเดอร์ publish รวม OnionProcOparetor.ExamShell.exe (ไม่ต้องมี shortcut/autostart: Agent เป็นคนเปิดตอนสอบ)
+         ServerSettings:BaseUrl/FallbackBaseUrl ใน appsettings.json ถูก patch โดย setup-client.ps1 ตอนติดตั้ง
+         (disk freeze: ค่าต้องมาจาก MSI) ถอนติดตั้ง/อัปเกรดจัดการโดย MSI ตามปกติ + RemoveInstallFolderExtras -->
+    <ComponentGroup Id="ExamShellFiles" Directory="ExamShellDir">
+      <Files Include="$(var.PublishDir)\OnionProcOparetor.ExamShell\**" />
+    </ComponentGroup>
+
+    <ComponentGroup Id="UninstallHelperFiles" Directory="UninstallHelperDir">
+      <Files Include="$(var.PublishDir)\OnionProcOparetor.UninstallHelper\**">
+        <Exclude Files="$(var.PublishDir)\OnionProcOparetor.UninstallHelper\OnionProcOparetor.UninstallHelper.exe" />
+      </Files>
+    </ComponentGroup>
+
+    <!-- ==================== Anchor components ====================
+         Client Agent: OnionAgent service is created here (Start="auto" sets the persistent
+         startup type) but NOT started here (no ServiceControl Start="install") - actually
+         starting it happens in setup-client.ps1 (SetupClient CA below) only after that script
+         has already patched appsettings.json's BaseUrl: create -> patch config -> start, never
+         start before config is patched. -->
+    <Component Id="AgentExeComponent" Directory="ClientDir" Guid="*">
+      <File Id="AgentExeFile" Source="$(var.PublishDir)\OnionProcOparetor.Agent\OnionProcOparetor.Agent.exe" KeyPath="yes" />
+      <ServiceInstall Id="OnionAgentServiceInstall" Name="OnionAgent" DisplayName="Onion Agent"
+                       Type="ownProcess" Start="auto" ErrorControl="normal" />
+      <ServiceControl Id="OnionAgentServiceControl" Name="OnionAgent" Stop="both" Remove="uninstall" Wait="yes" />
+      <!-- ไม่มี static firewall rule ตรงนี้ (เคยเปิด port 5950 ตายตัว) - winvnc.exe อาจไม่ listen ที่ port
+           ที่ตั้งไว้ใน ini เลยถ้ามี UltraVNC ตัวอื่นรันอยู่ก่อนบนเครื่อง (auto-negotiate display slot ของ
+           ตัวเอง) - เปิด/ปิด firewall rule แบบ dynamic ตาม port จริงที่เจอแทน ดู
+           VncSessionManager.EnsureFirewallExceptionAsync -->
+    </Component>
+
+    <Component Id="AgentTrayExeComponent" Directory="ClientTrayDir" Guid="*">
+      <File Id="AgentTrayExeFile" Source="$(var.PublishDir)\OnionProcOparetor.AgentTray\OnionProcOparetor.AgentTray.exe" KeyPath="yes">
+        <Shortcut Id="AgentTrayShortcut" Directory="AppProgramMenuFolder" Name="Onion ProcOparetor Tray"
+                   WorkingDirectory="ClientTrayDir" Advertise="no" Icon="AppIcon.ico" />
+      </File>
+      <RemoveFolder Id="RemoveAppProgramMenuFolder_Tray" Directory="AppProgramMenuFolder" On="uninstall" />
+      <!-- เดิมตรงนี้เป็น <util:PermissionEx User="Users" GenericAll="yes" /> ทั้งโฟลเดอร์ - ถอนออก
+           2026-08-31 หลัง audit: เจตนาเดิมตาม comment คือ "Modify เพื่อให้เขียน ultravnc.ini ได้"
+           แต่ GenericAll ที่ WiX map ไปคือ NTFS Full Control ซึ่งรวม WRITE_DAC/WRITE_OWNER ด้วย
+           และ inherit ลงไปทั้ง VncBundle - เท่ากับนักเรียนสิทธิ์ปกติทุกคนเขียนทับ
+           OnionProcOparetor.AgentTray.exe และ winvnc.exe ได้ตรงๆ โดยไม่ต้อง elevate เลย
+           (= bypass ทั้งระบบฝั่ง client ด้วยการก๊อปไฟล์ทับไฟล์เดียว)
+
+           แทนที่ด้วยการให้สิทธิ์แบบเจาะจงระดับ "ไฟล์เดียว" ใน setup-client.ps1 แทน (icacls ให้
+           Users เขียนเนื้อไฟล์ ultravnc.ini ได้อย่างเดียว ไม่มีสิทธิ์ลบ และไม่แตะไฟล์อื่นในโฟลเดอร์)
+           ต้องทำที่นั่นเพราะต้องสร้างไฟล์ ultravnc.ini ขึ้นมาก่อนถึงจะ ACL ตัวไฟล์ได้ -
+           <util:PermissionEx> ผูกกับ Component/Directory เท่านั้น ทำระดับไฟล์ที่ยังไม่มีไม่ได้ -->
+    </Component>
+
+    <!-- Add/Remove Programs launches this .exe directly (see UninstallArpEntryComponent below) -
+         it shows a real password prompt then shells out to the real msiexec /x [ProductCode]
+         itself. Same generic .exe as the Server+Console product's copy - it takes ProductCode as
+         a command-line arg and resolves guard/flag/install paths relative to its own install
+         location, so no per-product code or build variant is needed. -->
+    <Component Id="UninstallHelperExeComponent" Directory="UninstallHelperDir" Guid="*">
+      <File Id="UninstallHelperExeFile" Source="$(var.PublishDir)\OnionProcOparetor.UninstallHelper\OnionProcOparetor.UninstallHelper.exe" KeyPath="yes" />
+    </Component>
+
+    <!-- Synthetic ARP entry - distinct registry key name ("...\Uninstall\OnionProcOparetorAgent")
+         from the Server+Console product's ("...\Uninstall\OnionProcOparetor") so both products'
+         entries show up side by side in Add/Remove Programs without one overwriting the other. -->
+    <Component Id="UninstallArpEntryComponent" Directory="INSTALLFOLDER" Guid="E6434181-04EA-4183-ABAD-3B29CAB5AFC9">
+      <RegistryKey Root="HKLM" Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\OnionProcOparetorAgent">
+        <RegistryValue Type="string" Name="DisplayName" Value="Onion ProcOparetor Agent" KeyPath="yes" />
+        <RegistryValue Type="string" Name="DisplayVersion" Value="[ProductVersion]" />
+        <RegistryValue Type="string" Name="Publisher" Value="OnionProcOparetor" />
+        <!-- ส่ง product display name เป็น arg ที่ 3 ด้วย (args[2]) - UninstallHelper.exe เป็น binary
+             เดียวกันที่ bundle เข้าทั้ง 2 MSI โดยตั้งใจ (ดู comment ด้านบน) แต่ก่อนหน้านี้ title/header
+             เป็น "Onion ProcOparetor" hardcoded เหมือนกันหมดไม่ว่าจะ uninstall ตัวไหน ทำให้แยกไม่ออกว่า
+             กำลังจะลบเครื่อง Agent หรือ Server+Console (บั๊กจริงที่เจอตอน live-test 2026-08-11)
+
+             args[3] = [INSTALLFOLDER] จริง (บั๊กจริงที่เจอตอน field test 2026-08-20: MainWindow.xaml.cs
+             เดิม derive install folder จาก exe's own location ซึ่งพังหลัง App.xaml.cs's
+             relaunch-from-temp - ดู comment เต็มที่ MainWindow.xaml.cs) trailing "\&quot;" ไม่ใช่ typo
+             (เหมือน RemoveInstallFolderExtras ด้านล่าง) - INSTALLFOLDER ลงท้ายด้วย backslash อยู่แล้ว
+             backslash คู่ก่อน quote ปิดถึงจะ escape ถูกต้อง
+
+             args[4] = "0" - product นี้ไม่รองรับ "delete data" (ไม่มี DELETEDATA property/CustomAction
+             เลย - ฟีเจอร์นั้นเป็นของ Server+Console เท่านั้น) ส่งชัดเจนกัน checkbox โผล่มาให้เห็นทั้งที่
+             ไม่มีอะไรให้มันลบจริง (บั๊กจริงที่เจอตอน field test 2026-08-20 เหมือนกัน) -->
+        <RegistryValue Type="string" Name="UninstallString" Value="&quot;[#UninstallHelperExeFile]&quot; [ProductCode] &quot;Onion ProcOparetor Agent&quot; &quot;[INSTALLFOLDER]\&quot; &quot;0&quot;" />
+        <RegistryValue Type="string" Name="DisplayIcon" Value="[#UninstallHelperExeFile]" />
+        <RegistryValue Type="integer" Name="NoModify" Value="1" />
+        <RegistryValue Type="integer" Name="NoRepair" Value="1" />
+        <RegistryValue Type="integer" Name="EstimatedSize" Value="1" />
+      </RegistryKey>
+    </Component>
+
+    <Component Id="CustomActionsComponent" Directory="CustomActionsDir" Guid="50A77972-0C42-4502-957D-10FE20D5AB4E">
+      <File Id="SetupClientPs1" Source="CustomActions\setup-client.ps1" KeyPath="yes" />
+      <File Id="CheckUninstallPasswordPs1" Source="CustomActions\check-uninstall-password.ps1" />
+      <File Id="DeleteRegRunKeyPs1" Source="CustomActions\delete-reg-runkey.ps1" />
+      <!-- ไม่ได้เรียกจาก CustomAction ของ MSI นี้เอง (ไม่มี InstallExecuteSequence entry) - ต้อง
+           ship ไว้บนเครื่องเฉยๆ เพราะ OnionProcOparetor.Agent (LocalSystem) เรียกสคริปต์นี้เองตอน
+           runtime ผ่าน CommandProcessor's "SetTailscaleLockdown" command (remote toggle จาก Console) -
+           ดู CommandProcessor.cs -->
+      <File Id="SetTailscaleLockdownPs1" Source="CustomActions\set-tailscale-lockdown.ps1" />
+      <!-- Referenced by InstallTailscaleProps's CustomAction Value ([#ScheduleTailscaleInstallPs1]) -
+           registers the delayed Scheduled Task that actually installs Tailscale (see that
+           CustomAction's comment for why this can't run msiexec directly from here). -->
+      <File Id="ScheduleTailscaleInstallPs1" Source="CustomActions\schedule-tailscale-install.ps1" />
+      <!-- NOT invoked directly by any CustomAction here - this is what the Scheduled Task itself
+           runs, referenced only via [#InstallTailscaleDeferredPs1] passed as an argument to
+           schedule-tailscale-install.ps1 above. -->
+      <File Id="InstallTailscaleDeferredPs1" Source="CustomActions\install-tailscale-deferred.ps1" />
+
+      <!-- ==================== Tamper protection (2026-08-31) ====================
+           agent-watchdog.ps1 is what the Scheduled Task actually runs every minute; it is never
+           invoked by a CustomAction here, only shipped so the task has something to point at.
+           install-watchdog.ps1 registers that task - called from setup-client.ps1 at install time
+           AND re-called by the Agent service itself (TamperProtectionService) whenever the task
+           goes missing, which is the whole point: killing the service and deleting the task both
+           have to succeed, at the same time, for the protection to actually come off.
+           maintenance-ticket.ps1 is the only sanctioned way to make the Agent disappear without
+           the watchdog rebooting the machine - see the IssueMaintenanceTicket CA below. -->
+      <File Id="AgentWatchdogPs1" Source="CustomActions\agent-watchdog.ps1" />
+      <File Id="InstallWatchdogPs1" Source="CustomActions\install-watchdog.ps1" />
+      <File Id="MaintenanceTicketPs1" Source="CustomActions\maintenance-ticket.ps1" />
+    </Component>
+
+    <!-- ==================== Custom Actions ==================== -->
+
+    <!-- Test Connection button on ServerConnDlg - fires from InstallUISequence (via DoAction
+         ControlEvent) before any files are installed, so it can't reference an installed script
+         file. Ships as a fixed, pre-encoded PowerShell block instead; the HostPort value comes
+         through an env var, never spliced into the script text. Source/regen instructions:
+         CustomActions/test-connection.ps1
+
+         บั๊กจริงที่เจอ (2026-08-20, field test): script รันสำเร็จจริง (env var fix เดิมถูกต้อง) แต่
+         MessageBox ที่ไม่มี owner window ไม่ถูกบังคับ topmost เลยโผล่ "หลัง" MSI wizard ที่เป็น topmost
+         อยู่แล้วเสมอ - ครูกด Test Connection แล้วดูเหมือนไม่มีอะไรเกิดขึ้น ทั้งที่ script ทำงานจริง blob
+         นี้ regenerate จาก test-connection.ps1 หลังเพิ่ม hidden topmost owner form (ดู comment เต็มใน
+         ไฟล์นั้น) -->
+    <CustomAction Id="TestConnection" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+      ExeCommand="cmd.exe /c &quot;set ONIONPROC_HOSTPORT=[SERVERIP]:[SERVERPORT]&amp;&amp; powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand aQBmACAAKABbAHMAdAByAGkAbgBnAF0AOgA6AEkAcwBOAHUAbABsAE8AcgBXAGgAaQB0AGUAUwBwAGEAYwBlACgAJABlAG4AdgA6AE8ATgBJAE8ATgBQAFIATwBDAF8ASABPAFMAVABQAE8AUgBUACkAKQAgAHsAIABlAHgAaQB0ACAAMAAgAH0ACgAkAHAAYQByAHQAcwAgAD0AIAAkAGUAbgB2ADoATwBOAEkATwBOAFAAUgBPAEMAXwBIAE8AUwBUAFAATwBSAFQAIAAtAHMAcABsAGkAdAAgACcAOgAnACwAIAAyAAoAJABoAG8AcwB0AE4AYQBtAGUAIAA9ACAAJABwAGEAcgB0AHMAWwAwAF0ACgBpAGYAIAAoACQAcABhAHIAdABzAC4AQwBvAHUAbgB0ACAALQBnAHQAIAAxACAALQBhAG4AZAAgACQAcABhAHIAdABzAFsAMQBdAC4AVAByAGkAbQAoACkAIAAtAG4AZQAgACIAIgApACAAewAgACQAcABvAHIAdAAgAD0AIAAkAHAAYQByAHQAcwBbADEAXQAgAH0AIABlAGwAcwBlACAAewAgACQAcABvAHIAdAAgAD0AIAAiADgANwA4ADcAIgAgAH0ACgBBAGQAZAAtAFQAeQBwAGUAIAAtAEEAcwBzAGUAbQBiAGwAeQBOAGEAbQBlACAAUwB5AHMAdABlAG0ALgBXAGkAbgBkAG8AdwBzAC4ARgBvAHIAbQBzAAoAJABvAHcAbgBlAHIAIAA9ACAATgBlAHcALQBPAGIAagBlAGMAdAAgAFMAeQBzAHQAZQBtAC4AVwBpAG4AZABvAHcAcwAuAEYAbwByAG0AcwAuAEYAbwByAG0ACgAkAG8AdwBuAGUAcgAuAFMAdABhAHIAdABQAG8AcwBpAHQAaQBvAG4AIAA9ACAAIgBNAGEAbgB1AGEAbAAiAAoAJABvAHcAbgBlAHIALgBMAG8AYwBhAHQAaQBvAG4AIAA9ACAATgBlAHcALQBPAGIAagBlAGMAdAAgAFMAeQBzAHQAZQBtAC4ARAByAGEAdwBpAG4AZwAuAFAAbwBpAG4AdAAoAC0AMgAwADAAMAAsACAALQAyADAAMAAwACkACgAkAG8AdwBuAGUAcgAuAFMAaQB6AGUAIAA9ACAATgBlAHcALQBPAGIAagBlAGMAdAAgAFMAeQBzAHQAZQBtAC4ARAByAGEAdwBpAG4AZwAuAFMAaQB6AGUAKAAxACwAIAAxACkACgAkAG8AdwBuAGUAcgAuAFMAaABvAHcASQBuAFQAYQBzAGsAYgBhAHIAIAA9ACAAJABmAGEAbABzAGUACgAkAG8AdwBuAGUAcgAuAEYAbwByAG0AQgBvAHIAZABlAHIAUwB0AHkAbABlACAAPQAgACIARgBpAHgAZQBkAFQAbwBvAGwAVwBpAG4AZABvAHcAIgAKACQAbwB3AG4AZQByAC4AVABvAHAATQBvAHMAdAAgAD0AIAAkAHQAcgB1AGUACgAkAG8AdwBuAGUAcgAuAFMAaABvAHcAKAApAAoAJABvAHcAbgBlAHIALgBBAGMAdABpAHYAYQB0AGUAKAApAAoAJABvAGsAIAA9ACAAJABmAGEAbABzAGUACgAkAGUAcgByAG8AcgBEAGUAdABhAGkAbAAgAD0AIAAiACIACgAkAGMAbABpAGUAbgB0ACAAPQAgACQAbgB1AGwAbAAKAHQAcgB5ACAAewAKACAAIAAgACAAJABwAG8AcgB0AE4AdQBtACAAPQAgAFsAaQBuAHQAXQAkAHAAbwByAHQACgAgACAAIAAgACQAYwBsAGkAZQBuAHQAIAA9ACAATgBlAHcALQBPAGIAagBlAGMAdAAgAFMAeQBzAHQAZQBtAC4ATgBlAHQALgBTAG8AYwBrAGUAdABzAC4AVABjAHAAQwBsAGkAZQBuAHQACgAgACAAIAAgACQAYwBvAG4AbgBlAGMAdABUAGEAcwBrACAAPQAgACQAYwBsAGkAZQBuAHQALgBDAG8AbgBuAGUAYwB0AEEAcwB5AG4AYwAoACQAaABvAHMAdABOAGEAbQBlACwAIAAkAHAAbwByAHQATgB1AG0AKQAKACAAIAAgACAAaQBmACAAKAAkAGMAbwBuAG4AZQBjAHQAVABhAHMAawAuAFcAYQBpAHQAKAA1ADAAMAAwACkAKQAgAHsACgAgACAAIAAgACAAIAAgACAAJABvAGsAIAA9ACAAJABjAGwAaQBlAG4AdAAuAEMAbwBuAG4AZQBjAHQAZQBkAAoAIAAgACAAIAAgACAAIAAgAGkAZgAgACgALQBuAG8AdAAgACQAbwBrACkAIAB7ACAAJABlAHIAcgBvAHIARABlAHQAYQBpAGwAIAA9ACAAIgBDAG8AbgBuAGUAYwB0AGkAbwBuACAAZABpAGQAIABuAG8AdAAgAGMAbwBtAHAAbABlAHQAZQAuACIAIAB9AAoAIAAgACAAIAB9AAoAIAAgACAAIABlAGwAcwBlACAAewAKACAAIAAgACAAIAAgACAAIAAkAGUAcgByAG8AcgBEAGUAdABhAGkAbAAgAD0AIAAiAE4AbwAgAHIAZQBzAHAAbwBuAHMAZQAgAHcAaQB0AGgAaQBuACAANQAgAHMAZQBjAG8AbgBkAHMALgAiAAoAIAAgACAAIAB9AAoAfQAKAGMAYQB0AGMAaAAgAHsACgAgACAAIAAgACQAbwBrACAAPQAgACQAZgBhAGwAcwBlAAoAIAAgACAAIAAkAGUAcgByAG8AcgBEAGUAdABhAGkAbAAgAD0AIAAkAF8ALgBFAHgAYwBlAHAAdABpAG8AbgAuAE0AZQBzAHMAYQBnAGUACgB9AAoAZgBpAG4AYQBsAGwAeQAgAHsACgAgACAAIAAgAGkAZgAgACgAJABjAGwAaQBlAG4AdAApACAAewAgACQAYwBsAGkAZQBuAHQALgBDAGwAbwBzAGUAKAApACAAfQAKAH0ACgBpAGYAIAAoACQAbwBrACkAIAB7AAoAIAAgACAAIABbAFMAeQBzAHQAZQBtAC4AVwBpAG4AZABvAHcAcwAuAEYAbwByAG0AcwAuAE0AZQBzAHMAYQBnAGUAQgBvAHgAXQA6ADoAUwBoAG8AdwAoACQAbwB3AG4AZQByACwACgAgACAAIAAgACAAIAAgACAAIgBDAG8AbgBuAGUAYwB0AGkAbwBuACAAcwB1AGMAYwBlAHMAcwBmAHUAbAAhACAAVABoAGUAIABTAGUAcgB2AGUAcgAgAGkAcwAgAHIAZQBhAGMAaABhAGIAbABlACAAYQB0ACAAJAB7AGgAbwBzAHQATgBhAG0AZQB9ADoAJAB7AHAAbwByAHQAfQAuACIALAAKACAAIAAgACAAIAAgACAAIAAiAE8AbgBpAG8AbgAgAFAAcgBvAGMATwBwAGEAcgBlAHQAbwByACIALAAKACAAIAAgACAAIAAgACAAIABbAFMAeQBzAHQAZQBtAC4AVwBpAG4AZABvAHcAcwAuAEYAbwByAG0AcwAuAE0AZQBzAHMAYQBnAGUAQgBvAHgAQgB1AHQAdABvAG4AcwBdADoAOgBPAEsALAAKACAAIAAgACAAIAAgACAAIABbAFMAeQBzAHQAZQBtAC4AVwBpAG4AZABvAHcAcwAuAEYAbwByAG0AcwAuAE0AZQBzAHMAYQBnAGUAQgBvAHgASQBjAG8AbgBdADoAOgBJAG4AZgBvAHIAbQBhAHQAaQBvAG4AKQAgAHwAIABPAHUAdAAtAE4AdQBsAGwACgB9AAoAZQBsAHMAZQAgAHsACgAgACAAIAAgACQAcgBlAGEAcwBvAG4ATABpAG4AZQAgAD0AIAAiACIACgAgACAAIAAgAGkAZgAgACgAJABlAHIAcgBvAHIARABlAHQAYQBpAGwAIAAtAG4AZQAgACIAIgApACAAewAgACQAcgBlAGEAcwBvAG4ATABpAG4AZQAgAD0AIAAiAGAAcgBgAG4AYAByAGAAbgBEAGUAdABhAGkAbABzADoAIAAkAGUAcgByAG8AcgBEAGUAdABhAGkAbAAiACAAfQAKACAAIAAgACAAWwBTAHkAcwB0AGUAbQAuAFcAaQBuAGQAbwB3AHMALgBGAG8AcgBtAHMALgBNAGUAcwBzAGEAZwBlAEIAbwB4AF0AOgA6AFMAaABvAHcAKAAkAG8AdwBuAGUAcgAsAAoAIAAgACAAIAAgACAAIAAgACIAQwBvAHUAbABkACAAbgBvAHQAIAByAGUAYQBjAGgAIAB0AGgAZQAgAFMAZQByAHYAZQByACAAYQB0ACAAJAB7AGgAbwBzAHQATgBhAG0AZQB9ADoAJAB7AHAAbwByAHQAfQAgAHcAaQB0AGgAaQBuACAANQAgAHMAZQBjAG8AbgBkAHMALgBgAHIAYABuACIAIAArAAoAIAAgACAAIAAgACAAIAAgACIAVABoAGkAcwAgAG0AYQB5ACAAYgBlACAAbgBvAHIAbQBhAGwAIABpAGYAIAB0AGgAZQAgAFMAZQByAHYAZQByACAAaQBzACAAbgBvAHQAIAByAHUAbgBuAGkAbgBnACAAeQBlAHQALAAgAHQAaABlACAAYQBkAGQAcgBlAHMAcwAvAHAAbwByAHQAIABpAHMAIAB3AHIAbwBuAGcALAAgAG8AcgAgAGEAIABmAGkAcgBlAHcAYQBsAGwAIABpAHMAIABiAGwAbwBjAGsAaQBuAGcAIABpAHQALgAkAHIAZQBhAHMAbwBuAEwAaQBuAGUAIgAsAAoAIAAgACAAIAAgACAAIAAgACIATwBuAGkAbwBuACAAUAByAG8AYwBPAHAAYQByAGUAdABvAHIAIgAsAAoAIAAgACAAIAAgACAAIAAgAFsAUwB5AHMAdABlAG0ALgBXAGkAbgBkAG8AdwBzAC4ARgBvAHIAbQBzAC4ATQBlAHMAcwBhAGcAZQBCAG8AeABCAHUAdAB0AG8AbgBzAF0AOgA6AE8ASwAsAAoAIAAgACAAIAAgACAAIAAgAFsAUwB5AHMAdABlAG0ALgBXAGkAbgBkAG8AdwBzAC4ARgBvAHIAbQBzAC4ATQBlAHMAcwBhAGcAZQBCAG8AeABJAGMAbwBuAF0AOgA6AFcAYQByAG4AaQBuAGcAKQAgAHwAIABPAHUAdAAtAE4AdQBsAGwACgB9AAoAJABvAHcAbgBlAHIALgBDAGwAbwBzAGUAKAApAAoAZQB4AGkAdAAgADAA&quot;" />
+
+    <!-- Silently install Tailscale (bundled MSI, see TailscaleBundle\ under the Agent project +
+         its .csproj CopyToPublishDirectory trick, same as AgentTray's VncBundle) - this only gets
+         Tailscale onto the machine unauthenticated; actual tailnet enrollment happens later via
+         a remote "RunTailscaleLogin" command the Agent runs itself (CommandProcessor.cs), not at
+         install time (deliberately not baking a shared authkey into every install).
+
+         บั๊กจริงที่เจอ (2026-08-25, field test): เดิมตั้งใจเรียก msiexec /i ของ Tailscale ตรงๆ จาก
+         CustomAction นี้ (Return="check", hard-fail ตามที่ตกลงไว้ทีแรก) - ทั้ง Agent MSI install ล้ม
+         ทันที เพราะ Windows Installer ใช้ mutex เดียวทั้งเครื่อง (_MSIExecute) ที่ Agent MSI ตัวนอกถือ
+         ค้างไว้ตลอด transaction - เรียก msiexec ซ้อนเข้าไปข้างในจาก CustomAction ที่ยังรันอยู่ใน
+         transaction เดียวกันชนกับ mutex เดิมแน่นอน (deadlock ทางตรรกะ ไม่มีทางแก้ด้วยการปรับ syntax)
+
+         แก้ด้วยการแยกให้รันทีหลัง: CustomAction นี้แค่ "จองคิว" ผ่าน Scheduled Task (schedule-
+         tailscale-install.ps1) ที่ตั้งเวลาไว้ ~90 วิถัดจากนี้ (พอให้ transaction นอกจบจริงและปล่อย
+         mutex ก่อน) ตัวการติดตั้งจริง (msiexec /i ของ Tailscale) อยู่ใน install-tailscale-deferred.ps1
+         ที่ task รันแยกต่างหาก - verify แล้วว่า schtasks /ru SYSTEM สร้างได้จริงจาก context ที่มีสิทธิ์
+         เพียงพอ (ทดสอบจริงกับ user 2026-08-25)
+
+         ผลคือ Return="ignore" แทน "check" (ยกเลิก hard-fail ตามที่ตกลงกับ user ใหม่ - ไม่มีทางรู้ผลจริง
+         ของ Tailscale ได้ทันตอน Agent MSI transaction จบ เพราะเพิ่งจะเริ่มรันหลังจากนั้น) เช็คผลจริงทีหลัง
+         ผ่าน GetTailscaleStatus command หรือ log ที่ %ProgramData%\OnionProcOparetor\Agent\logs\
+         tailscale-install.log
+
+         TS_UNATTENDEDMODE=always / TS_NOLAUNCH=1 (ใน install-tailscale-deferred.ps1) เป็น MSI
+         property จริงของ Tailscale (verify จาก https://tailscale.com/docs/install/windows/msi แล้ว
+         ไม่ใช่เดา) - AlwaysOn.Enabled ไม่ใช่ MSI property (เป็น registry policy) - ตั้งทีหลังผ่าน
+         SetTailscaleLockdown command เหมือนเดิม
+
+         Scheduled After="InstallFiles" (ไม่ใช่ After="InstallServices" แบบ SetupClient ด้านล่าง) -
+         ต้องการแค่ไฟล์ .msi/.ps1 ที่ harvest เข้ามาอยู่บน disk แล้วเท่านั้น ไม่ต้องรอ service ของ
+         OnionAgent เอง Condition="NOT REMOVE" - install/repair only เหมือน SetupClientProps/
+         SetupClient ด้านล่าง (ต้องไม่ fire ตอน uninstall ปกติ) -->
+    <CustomAction Id="InstallTailscaleProps" Property="InstallTailscale"
+      Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[#ScheduleTailscaleInstallPs1]&quot; -TailscaleMsiPath &quot;[INSTALLFOLDER]Client\TailscaleBundle\tailscale-setup-1.102.3-amd64.msi&quot; -DeferredScriptPath &quot;[#InstallTailscaleDeferredPs1]&quot;" />
+    <CustomAction Id="InstallTailscale" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+      Execute="deferred" Return="ignore" Impersonate="no" />
+
+    <!-- Client Agent setup: create-service(harmless no-op, ServiceInstall above already did
+         it)/patch-config/set-recovery/start, in that exact order. Deferred + Impersonate=no so it
+         runs elevated as part of the execute script, consistent with how service management
+         should run rather than in the (merely elevated-by-UAC) UI-sequence client process.
+         Condition="NOT REMOVE" - install/repair only, never on uninstall. The old single-MSI's
+         MODE=3 condition accidentally also gated this out during a plain uninstall, because MODE
+         silently reverts to its Property-table default outside of an install where it was
+         explicitly passed on the command line (see the removed .wxs's own long comment on this).
+         Once MODE no longer exists there is nothing left to prevent this CA from firing during
+         removal too - and it must not: by the time it would run (After="InstallServices", which
+         still fires as a sequence point during uninstall), RemoveFiles has already deleted the
+         Agent's files, so setup-client.ps1 fails outright and - because Return="check" - aborts
+         the whole uninstall with exit 1603. Confirmed by an actual failed live `msiexec /x` on
+         this build before this condition was added, not assumed. -->
+    <CustomAction Id="SetupClientProps" Property="SetupClient"
+      Value="&quot;[System64Folder]WindowsPowerShell\v1.0\powershell.exe&quot; -NoProfile -NonInteractive -ExecutionPolicy Bypass -File &quot;[#SetupClientPs1]&quot; -InstallDir &quot;[INSTALLFOLDER]\&quot; -ServerAddr &quot;[SERVERADDR]&quot; -FallbackServerAddr &quot;[FALLBACKSERVERADDR]&quot; -UninstallPassword &quot;[UNINSTPWD1]&quot; -EmergencyTotpSecret &quot;[EMERGENCYTOTPSECRET]&quot;" />
+    <CustomAction Id="SetupClient" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+      Execute="deferred" Return="check" Impersonate="no" />
+
+    <!-- Uninstall password gate: headless, no UI/desktop dependency - WinForms popups can't run
+         during a normal MSI uninstall. MUST run After="CostFinalize" (not before AppSearch) - a
+         CustomAction's Directory= source attribute requires the engine's Directory Manager, which
+         only initializes as part of CostInitialize/CostFinalize; scheduling this any earlier
+         throws Error 2732 "Directory Manager not initialized". Return="ignore" because the actual
+         pass/fail decision is made by the <Launch> condition below, via the UNINSTALLAUTHFLAG
+         marker file this script writes only when authorized. -->
+    <CustomAction Id="CheckUninstallPasswordHeadless" Directory="ProgramFiles64Folder" Execute="immediate" Return="ignore"
+      ExeCommand="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[ProgramFiles64Folder]Onion ProcOparetor Agent\CustomActions\check-uninstall-password.ps1&quot; -GuardPath &quot;[ProgramFiles64Folder]Onion ProcOparetor Agent\uninstall-guard.json&quot; -Password &quot;[UNINSTPWD]&quot; -FlagPath &quot;[ProgramFiles64Folder]Onion ProcOparetor Agent\uninstall-auth-ok.flag&quot;" />
+
+    <CustomAction Id="DeleteRegRunKey" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+      ExeCommand="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[#DeleteRegRunKeyPs1]&quot;" />
+
+    <!-- ==================== Tamper watchdog lifecycle ====================
+         The watchdog reboots the machine within ~1 minute of the OnionAgent service or its .exe
+         disappearing. Every legitimate MSI transaction makes exactly that happen for a while
+         (upgrade replaces the .exe, uninstall deletes it), so all three of them have to be
+         announced to the watchdog first or the install itself would trigger a reboot.
+
+         IssueMaintenanceTicket runs unconditionally (install, repair, upgrade AND uninstall) as
+         the very first thing after InstallInitialize - deliberately not gated on REMOVE, because
+         a major upgrade is exactly the case that would otherwise get caught: the old product is
+         removed with UPGRADINGPRODUCTCODE set, so any REMOVE-gated action would be skipped and
+         the window between RemoveFiles and the new InstallFiles would look identical to sabotage.
+
+         On a first install wd.key doesn't exist yet, so the script logs and no-ops - harmless.
+         Return="ignore" throughout: a machine that fails to get a ticket at worst reboots once
+         (and comes back healthy, since Reboot Restore Rx restores it anyway); a hard-failing CA
+         would abort the whole install, which is strictly worse. -->
+    <CustomAction Id="IssueMaintenanceTicket" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+      ExeCommand="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[#MaintenanceTicketPs1]&quot; -Action Issue -Reason &quot;msi-transaction&quot; -ValidMinutes 20" />
+
+    <!-- Don't leave a 20-minute "watchdog is off" window lying around after a successful install
+         finishes in 2 minutes - clear it as soon as the transaction is done. -->
+    <CustomAction Id="ClearMaintenanceTicket" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+      ExeCommand="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[#MaintenanceTicketPs1]&quot; -Action Clear" />
+
+    <!-- Real uninstall (not an upgrade): write the permanent, signed decommission marker and
+         unregister the task. The marker matters even though the task is unregistered right next
+         to it - if unregistering fails for any reason, the marker is what stops a watchdog task
+         on a machine with no Agent left from rebooting it in a loop forever.
+
+         Sequenced BEFORE RemoveFiles (see InstallExecuteSequence) because it needs to read its
+         own script file, which RemoveFiles is about to delete. -->
+    <CustomAction Id="WriteDecommissionMarker" Directory="INSTALLFOLDER" Execute="immediate" Return="ignore"
+      ExeCommand="powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File &quot;[#MaintenanceTicketPs1]&quot; -Action Decommission" />
+
+    <!-- Final uninstall sweep for INSTALLFOLDER - replaces a broken util:RemoveFolderEx (its
+         extension-provided deferred CA runs at a fixed sequence 799, before INSTALLFOLDER is
+         resolved at CostFinalize/1000, so it always silently no-op'd - confirmed against the
+         compiled MSI's own InstallExecuteSequence table, not assumed). Untracked runtime-written
+         files this needs to catch: uninstall-guard.json, uninstall-auth-ok.flag (both written
+         directly under INSTALLFOLDER by check-uninstall-password.ps1/setup-client.ps1) and
+         install-client-setup.log (setup-client.ps1's own log). Ships as a fixed -EncodedCommand
+         block, not a reference to an installed .ps1 file, because by the time this runs (after
+         RemoveFiles) any script file under INSTALLFOLDER may already be deleted. Trailing "\&quot;"
+         (not just "&quot;") on the [INSTALLFOLDER] argument is required, not a typo: INSTALLFOLDER
+         always ends in a backslash, and a single backslash immediately before a closing double
+         quote escapes the quote instead of closing the argument - an even number of backslashes
+         before the quote collapses to a literal backslash and closes correctly instead.
+
+         บั๊กจริงที่เจอ (2026-08-20, พบใน Server+Console product ก่อน ดู OnionProcOparetor.ServerConsole
+         .wxs's comment สำหรับ live-test evidence เต็ม แล้วพบว่า Agent product เข้าข่ายเดียวกันทุกประการ):
+         เดิม Execute="immediate" รันทันทีตอน engine เดินถึงจุดนี้ใน sequence table แต่ RemoveFiles/
+         StopServices ตัวจริงเป็น deferred แค่ถูกคิวไว้ ยังไม่รันจริงจนกว่าจะถึง InstallFinalize - sweep นี้
+         จึงอาจวิ่งไปทับไฟล์ที่ยังไม่ถูกลบ/ยัง lock อยู่จริง (เช่น OnionAgent.exe ที่ service ยังไม่ถูกสั่งหยุด)
+         แก้ด้วยการเปลี่ยนเป็น Execute="deferred" ผ่าน Props+CA คู่ - เนื้อ script/blob เดิมไม่เปลี่ยน แค่
+         scheduling -->
+    <CustomAction Id="RemoveInstallFolderExtrasProps" Property="RemoveInstallFolderExtras"
+      Value="cmd.exe /c &quot;set ONIONPROC_INSTALLDIR=[INSTALLFOLDER]&amp;&amp; powershell.exe -NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand aQBmACAAKABbAHMAdAByAGkAbgBnAF0AOgA6AEkAcwBOAHUAbABsAE8AcgBXAGgAaQB0AGUAUwBwAGEAYwBlACgAJABlAG4AdgA6AE8ATgBJAE8ATgBQAFIATwBDAF8ASQBOAFMAVABBAEwATABEAEkAUgApACkAIAB7ACAAZQB4AGkAdAAgADAAIAB9AAoAJAB0AGEAcgBnAGUAdAAgAD0AIAAkAGUAbgB2ADoATwBOAEkATwBOAFAAUgBPAEMAXwBJAE4AUwBUAEEATABMAEQASQBSAC4AVAByAGkAbQBFAG4AZAAoACcAXAAnACkACgAkAGwAZQBhAGYAIAA9ACAAUwBwAGwAaQB0AC0AUABhAHQAaAAgAC0ATABlAGEAZgAgACQAdABhAHIAZwBlAHQACgBpAGYAIAAoACQAbABlAGEAZgAgAC0AbgBvAHQAbABpAGsAZQAgACcATwBuAGkAbwBuACAAUAByAG8AYwBPAHAAYQByAGUAdABvAHIAKgAnACkAIAB7AAoAIAAgACAAIABXAHIAaQB0AGUALQBIAG8AcwB0ACAAIgBSAGUAZgB1AHMAaQBuAGcAIAB0AG8AIABkAGUAbABlAHQAZQAgACcAJAB0AGEAcgBnAGUAdAAnADoAIABmAG8AbABkAGUAcgAgAG4AYQBtAGUAIABkAG8AZQBzACAAbgBvAHQAIABtAGEAdABjAGgAIAB0AGgAaQBzACAAcAByAG8AZAB1AGMAdAAiAAoAIAAgACAAIABlAHgAaQB0ACAAMAAKAH0ACgBpAGYAIAAoACQAdABhAHIAZwBlAHQALgBMAGUAbgBnAHQAaAAgAC0AbABlACAAMwApACAAewAKACAAIAAgACAAVwByAGkAdABlAC0ASABvAHMAdAAgACIAUgBlAGYAdQBzAGkAbgBnACAAdABvACAAZABlAGwAZQB0AGUAIAAnACQAdABhAHIAZwBlAHQAJwA6ACAAZAByAGkAdgBlACAAcgBvAG8AdAAiAAoAIAAgACAAIABlAHgAaQB0ACAAMAAKAH0ACgBTAHQAYQByAHQALQBTAGwAZQBlAHAAIAAtAE0AaQBsAGwAaQBzAGUAYwBvAG4AZABzACAANQAwADAACgB0AHIAeQAgAHsACgAgACAAIAAgAFIAZQBtAG8AdgBlAC0ASQB0AGUAbQAgAC0ATABpAHQAZQByAGEAbABQAGEAdABoACAAJAB0AGEAcgBnAGUAdAAgAC0AUgBlAGMAdQByAHMAZQAgAC0ARgBvAHIAYwBlACAALQBFAHIAcgBvAHIAQQBjAHQAaQBvAG4AIABTAGkAbABlAG4AdABsAHkAQwBvAG4AdABpAG4AdQBlAAoAfQAKAGMAYQB0AGMAaAAgAHsACgB9AAoAZQB4AGkAdAAgADAA&quot;" />
+    <CustomAction Id="RemoveInstallFolderExtras" BinaryRef="Wix4UtilCA_$(sys.BUILDARCHSHORT)" DllEntry="WixQuietExec"
+      Execute="deferred" Return="ignore" Impersonate="no" />
+
+    <!-- ==================== Sequencing ==================== -->
+    <InstallExecuteSequence>
+      <!-- Condition="NOT REMOVE" - install/repair only, never on uninstall. The old single-MSI's
+           MODE=3 condition accidentally also gated this out during a plain uninstall, because
+           MODE silently reverts to its Property-table default outside of an install where it was
+           explicitly passed on the command line (see the removed .wxs's own long comment on
+           this). Once MODE no longer exists there is nothing left to prevent this CA from firing
+           during removal too - and it must not: InstallServices still fires as a sequence point
+           during uninstall, but by then RemoveFiles has already deleted the Agent's files, so
+           setup-client.ps1 fails outright and - because SetupClient's Return="check" - aborts the
+           whole uninstall with exit 1603. Confirmed by an actual failed live `msiexec /x` on this
+           build before this condition was added, not assumed. -->
+      <!-- Tamper watchdog: tell it to stand down before anything touches the service/files, and
+           only after that let the rest of the transaction proceed. Unconditional on purpose -
+           see the CustomAction's own comment for why REMOVE/UPGRADINGPRODUCTCODE gating would
+           reintroduce the exact failure it exists to prevent. -->
+      <Custom Action="IssueMaintenanceTicket" After="InstallInitialize" />
+      <Custom Action="WriteDecommissionMarker" After="IssueMaintenanceTicket" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="ClearMaintenanceTicket" After="InstallFinalize" Condition="NOT REMOVE" />
+
+      <Custom Action="InstallTailscaleProps" Before="InstallTailscale" Condition="NOT REMOVE" />
+      <Custom Action="InstallTailscale" After="InstallFiles" Condition="NOT REMOVE" />
+
+      <Custom Action="SetupClientProps" Before="SetupClient" Condition="NOT REMOVE" />
+      <Custom Action="SetupClient" After="InstallServices" Condition="NOT REMOVE" />
+
+      <!-- CheckUninstallPasswordHeadless needs Directory Manager (ready only after CostFinalize)
+           but must still run before AppSearch populates UNINSTALLAUTHFLAG, which must in turn run
+           before LaunchConditions checks it - so all three are moved together to run right after
+           CostFinalize, still well before any destructive action. -->
+      <Custom Action="CheckUninstallPasswordHeadless" After="CostFinalize" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <AppSearch After="CheckUninstallPasswordHeadless" />
+      <LaunchConditions After="AppSearch" />
+
+      <!-- Startup-registration cleanup - always runs on a full uninstall (not gated behind an
+           opt-in data-wipe flag like the Server product's DeleteProgramData, since a stale Run
+           key pointing at a deleted exe is installer cruft, not user data). -->
+      <Custom Action="DeleteRegRunKey" After="InstallInitialize" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+
+      <Custom Action="RemoveInstallFolderExtrasProps" Before="RemoveInstallFolderExtras" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+      <Custom Action="RemoveInstallFolderExtras" After="DeleteRegRunKey" Condition="REMOVE=&quot;ALL&quot; AND NOT UPGRADINGPRODUCTCODE" />
+    </InstallExecuteSequence>
+
+    <!-- Native MSI gate, evaluated by the standard LaunchConditions action (repositioned above to
+         run After="AppSearch", itself After="CheckUninstallPasswordHeadless"/CostFinalize): passes
+         on every regular install and every major-upgrade-triggered removal; on a plain uninstall,
+         passes only if CheckUninstallPasswordHeadless authorized it. -->
+    <Launch Condition="REMOVE &lt;&gt; &quot;ALL&quot; OR UPGRADINGPRODUCTCODE OR UNINSTALLAUTHFLAG &lt;&gt; &quot;&quot;"
+            Message="This installation is password-protected. To uninstall, run from an elevated command prompt: msiexec /x [ProductCode] UNINSTPWD=&lt;password&gt;. Contact your system administrator if you don't have the password." />
+
+    <!-- ==================== Custom wizard pages ====================
+         Authored directly in the Package (not a separate Fragment) because WiX v5's linker drops
+         unreferenced Fragments - a plain <UI> block with no inbound reference from anything in
+         this Package's link graph gets silently eliminated.
+
+         ServerConnDlg    <- IP:Port + Test Connection
+         UninstallPwdDlg  <- optional uninstall password (lab machines share one admin account)
+         ErrorMsgDlg       <- generic small popup for the validation errors
+
+         Spliced into the stock WixUI_InstallDir sequence (Welcome -> InstallDir -> VerifyReady ->
+         Progress -> Exit): Welcome -> ServerConn -> UninstallPwd -> InstallDir -> VerifyReady -> ...
+         No ModeDlg - this product only ever installs the Client Agent. -->
+    <UI>
+      <Dialog Id="ServerConnDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="240" Height="15" Transparent="yes" NoPrefix="yes" Text="Server Connection" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="340" Height="15" Transparent="yes" NoPrefix="yes" Text="Configure the Onion Core Service address" />
+
+        <Control Id="HelpText" Type="Text" X="20" Y="55" Width="330" Height="30" Text="Enter the IP address or hostname, and port, of the Onion Core Service (the Server machine). Default port is 8787. You can leave Test unclicked and fill this in correctly even if the Server isn't running yet - it won't block Next." />
+        <Control Id="IpLabel" Type="Text" X="20" Y="92" Width="150" Height="15" Text="Server IP address or hostname:" />
+        <Control Id="IpEdit" Type="Edit" X="20" Y="107" Width="140" Height="18" Property="SERVERIP" Text="{60}" />
+        <Control Id="PortLabel" Type="Text" X="170" Y="92" Width="50" Height="15" Text="Port:" />
+        <Control Id="PortEdit" Type="Edit" X="170" Y="107" Width="50" Height="18" Property="SERVERPORT" Text="{5}" />
+        <Control Id="TestButton" Type="PushButton" X="230" Y="107" Width="90" Height="18" Text="Test Connection">
+          <!-- Immediate CA, fires synchronously on click - runs during InstallUISequence (full
+               desktop/session access) so the WinForms MessageBox it pops is reliable. Reads
+               SERVERIP/SERVERPORT directly (not the recomputed SERVERADDR, only assembled on Next
+               below) so Test works immediately after typing. Doesn't gate/disable Next - the
+               Server may not be up yet when the Agent is set up, so Test is purely informational. -->
+          <Publish Event="DoAction" Value="TestConnection" Condition="1" />
+        </Control>
+
+        <!-- Fallback (Tailscale) address row - entirely optional, unlike the primary row above.
+             No Test button for this row (kept out of scope for the first pass - TestConnection's
+             CA already parametrizes host/port via env var, so a second button reusing it against
+             FALLBACKSERVERIP/FALLBACKSERVERPORT would be a small follow-up if ever wanted). -->
+        <Control Id="FallbackLabel" Type="Text" X="20" Y="140" Width="330" Height="15" Text="Fallback address (optional - e.g. Tailscale IP/hostname, used automatically if the address above becomes unreachable):" />
+        <Control Id="FallbackIpEdit" Type="Edit" X="20" Y="155" Width="140" Height="18" Property="FALLBACKSERVERIP" Text="{60}" />
+        <Control Id="FallbackPortLabel" Type="Text" X="170" Y="140" Width="50" Height="15" Text="Port:" />
+        <Control Id="FallbackPortEdit" Type="Edit" X="170" Y="155" Width="50" Height="18" Property="FALLBACKSERVERPORT" Text="{5}" />
+
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="WelcomeDlg" Condition="1" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <!-- SERVERADDR (the "host:port" string setup-client.ps1/SetupClientProps actually
+               consumes) is recomputed from the two fields every time Next is pressed.
+               Port range check relies on MSI's own numeric-vs-lexical Condition comparison rule.
+               SERVERIP intentionally doesn't get a strict IPv4 pattern: the Agent reads BaseUrl
+               via a plain `new Uri(...)` (OnionProcOparetor.Agent/Program.cs), which accepts
+               hostnames as well as IP literals. It DOES get a blocklist for & | ^ % < > though
+               (defense in depth for TestConnection's CA, which passes SERVERIP/SERVERPORT to
+               cmd.exe via `set VAR=...&& powershell...`) - none of these characters ever appear
+               in a legitimate hostname or IP literal. -->
+          <Publish Property="SERVERADDR" Value="[SERVERIP]:[SERVERPORT]" Order="1" Condition="1" />
+          <Publish Property="WIXUI_ERRORMSG" Value="Please enter the Server's IP address or hostname." Order="2" Condition="SERVERIP = &quot;&quot;" />
+          <Publish Event="SpawnDialog" Value="ErrorMsgDlg" Order="3" Condition="SERVERIP = &quot;&quot;" />
+          <Publish Property="WIXUI_ERRORMSG" Value="The Server address contains a character that isn't allowed (&amp; | ^ % &lt; &gt;). Please remove it." Order="4" Condition="SERVERIP &lt;&gt; &quot;&quot; AND (SERVERIP &gt;&lt; &quot;&amp;&quot; OR SERVERIP &gt;&lt; &quot;|&quot; OR SERVERIP &gt;&lt; &quot;^&quot; OR SERVERIP &gt;&lt; &quot;%&quot; OR SERVERIP &gt;&lt; &quot;&lt;&quot; OR SERVERIP &gt;&lt; &quot;&gt;&quot;)" />
+          <Publish Event="SpawnDialog" Value="ErrorMsgDlg" Order="5" Condition="SERVERIP &lt;&gt; &quot;&quot; AND (SERVERIP &gt;&lt; &quot;&amp;&quot; OR SERVERIP &gt;&lt; &quot;|&quot; OR SERVERIP &gt;&lt; &quot;^&quot; OR SERVERIP &gt;&lt; &quot;%&quot; OR SERVERIP &gt;&lt; &quot;&lt;&quot; OR SERVERIP &gt;&lt; &quot;&gt;&quot;)" />
+          <Publish Property="WIXUI_ERRORMSG" Value="Please enter a valid Port number (1-65535)." Order="6" Condition="SERVERIP &lt;&gt; &quot;&quot; AND NOT (SERVERIP &gt;&lt; &quot;&amp;&quot; OR SERVERIP &gt;&lt; &quot;|&quot; OR SERVERIP &gt;&lt; &quot;^&quot; OR SERVERIP &gt;&lt; &quot;%&quot; OR SERVERIP &gt;&lt; &quot;&lt;&quot; OR SERVERIP &gt;&lt; &quot;&gt;&quot;) AND (SERVERPORT = &quot;&quot; OR SERVERPORT &lt; 1 OR SERVERPORT &gt; 65535)" />
+          <Publish Event="SpawnDialog" Value="ErrorMsgDlg" Order="7" Condition="SERVERIP &lt;&gt; &quot;&quot; AND NOT (SERVERIP &gt;&lt; &quot;&amp;&quot; OR SERVERIP &gt;&lt; &quot;|&quot; OR SERVERIP &gt;&lt; &quot;^&quot; OR SERVERIP &gt;&lt; &quot;%&quot; OR SERVERIP &gt;&lt; &quot;&lt;&quot; OR SERVERIP &gt;&lt; &quot;&gt;&quot;) AND (SERVERPORT = &quot;&quot; OR SERVERPORT &lt; 1 OR SERVERPORT &gt; 65535)" />
+
+          <!-- Fallback field validation - same blocklist/port-range checks as SERVERIP above, but
+               gated on FALLBACKSERVERIP <> "" throughout (optional field: blank always passes,
+               mirroring UninstallPwdDlg's optional password fields rather than SERVERIP's
+               required pattern). FALLBACKSERVERADDR is only ever consumed by setup-client.ps1 if
+               non-blank (see that script), so computing it unconditionally here is harmless. -->
+          <Publish Property="FALLBACKSERVERADDR" Value="[FALLBACKSERVERIP]:[FALLBACKSERVERPORT]" Order="9" Condition="1" />
+          <Publish Property="WIXUI_ERRORMSG" Value="The Fallback address contains a character that isn't allowed (&amp; | ^ % &lt; &gt;). Please remove it." Order="10" Condition="FALLBACKSERVERIP &lt;&gt; &quot;&quot; AND (FALLBACKSERVERIP &gt;&lt; &quot;&amp;&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;|&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;^&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;%&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;&lt;&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;&gt;&quot;)" />
+          <Publish Event="SpawnDialog" Value="ErrorMsgDlg" Order="11" Condition="FALLBACKSERVERIP &lt;&gt; &quot;&quot; AND (FALLBACKSERVERIP &gt;&lt; &quot;&amp;&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;|&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;^&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;%&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;&lt;&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;&gt;&quot;)" />
+          <Publish Property="WIXUI_ERRORMSG" Value="Please enter a valid Fallback port number (1-65535), or leave the Fallback address blank." Order="12" Condition="FALLBACKSERVERIP &lt;&gt; &quot;&quot; AND NOT (FALLBACKSERVERIP &gt;&lt; &quot;&amp;&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;|&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;^&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;%&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;&lt;&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;&gt;&quot;) AND (FALLBACKSERVERPORT = &quot;&quot; OR FALLBACKSERVERPORT &lt; 1 OR FALLBACKSERVERPORT &gt; 65535)" />
+          <Publish Event="SpawnDialog" Value="ErrorMsgDlg" Order="13" Condition="FALLBACKSERVERIP &lt;&gt; &quot;&quot; AND NOT (FALLBACKSERVERIP &gt;&lt; &quot;&amp;&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;|&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;^&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;%&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;&lt;&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;&gt;&quot;) AND (FALLBACKSERVERPORT = &quot;&quot; OR FALLBACKSERVERPORT &lt; 1 OR FALLBACKSERVERPORT &gt; 65535)" />
+
+          <Publish Event="NewDialog" Value="UninstallPwdDlg" Order="14" Condition="SERVERIP &lt;&gt; &quot;&quot; AND NOT (SERVERIP &gt;&lt; &quot;&amp;&quot; OR SERVERIP &gt;&lt; &quot;|&quot; OR SERVERIP &gt;&lt; &quot;^&quot; OR SERVERIP &gt;&lt; &quot;%&quot; OR SERVERIP &gt;&lt; &quot;&lt;&quot; OR SERVERIP &gt;&lt; &quot;&gt;&quot;) AND SERVERPORT &gt;= 1 AND SERVERPORT &lt;= 65535 AND (FALLBACKSERVERIP = &quot;&quot; OR (NOT (FALLBACKSERVERIP &gt;&lt; &quot;&amp;&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;|&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;^&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;%&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;&lt;&quot; OR FALLBACKSERVERIP &gt;&lt; &quot;&gt;&quot;) AND FALLBACKSERVERPORT &gt;= 1 AND FALLBACKSERVERPORT &lt;= 65535))" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" Condition="1" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="UninstallPwdDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Uninstall Protection (Optional)" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="340" Height="15" Transparent="yes" NoPrefix="yes" Text="Set an uninstall password for this client machine" />
+
+        <Control Id="HelpText" Type="Text" X="20" Y="52" Width="330" Height="60" Text="Lab machines share one admin account, so any student can normally remove this program from Control Panel. Setting a password here will require it before the program can be uninstalled. This is optional - leave both fields blank to skip.&#13;&#10;&#13;&#10;Note: this only blocks the normal uninstaller. A student with admin access can still stop the service directly (Task Manager / services.msc)." />
+
+        <Control Id="Pwd1Label" Type="Text" X="20" Y="118" Width="280" Height="15" Text="Uninstall password (leave blank to skip):" />
+        <Control Id="Pwd1Edit" Type="Edit" X="20" Y="133" Width="200" Height="18" Property="UNINSTPWD1" Password="yes" />
+        <Control Id="Pwd2Label" Type="Text" X="20" Y="156" Width="280" Height="15" Text="Confirm password:" />
+        <Control Id="Pwd2Edit" Type="Edit" X="20" Y="171" Width="200" Height="18" Property="UNINSTPWD2" Password="yes" />
+
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="ServerConnDlg" Condition="1" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <Publish Property="WIXUI_ERRORMSG" Value="Passwords do not match. Please re-enter, or leave both fields blank to skip." Order="1" Condition="UNINSTPWD1 &lt;&gt; UNINSTPWD2" />
+          <Publish Event="SpawnDialog" Value="ErrorMsgDlg" Order="2" Condition="UNINSTPWD1 &lt;&gt; UNINSTPWD2" />
+          <Publish Event="NewDialog" Value="InstallDirDlg" Order="3" Condition="UNINSTPWD1 = UNINSTPWD2" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" Condition="1" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="ErrorMsgDlg" Width="260" Height="85" Title="Onion ProcOparetor" NoMinimize="yes">
+        <Control Id="ErrorText" Type="Text" X="10" Y="10" Width="240" Height="40" Property="WIXUI_ERRORMSG" Text="[WIXUI_ERRORMSG]" />
+        <Control Id="OK" Type="PushButton" X="95" Y="57" Width="56" Height="17" Default="yes" Cancel="yes" Text="!(loc.WixUIOK)">
+          <Publish Event="EndDialog" Value="Return" Condition="1" />
+        </Control>
+      </Dialog>
+
+      <!-- Splice the pages above into WixUI_InstallDir's Welcome -> InstallDir -> VerifyReady -> ... chain -->
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="ServerConnDlg" Order="10" Condition="1" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="UninstallPwdDlg" Order="10" Condition="1" />
+
+      <!-- ProgressDlg's action-description line (top text) and the execute-sequence log both read
+           from the ActionText table's Description column, keyed by CustomAction Id - without an
+           entry here each of our deferred/immediate CustomActions falls back to a blank line
+           while it's executing. -->
+      <ProgressText Action="InstallTailscale" Message="Scheduling Tailscale install (fallback connection path, finishes shortly after setup)..." />
+      <ProgressText Action="SetupClient" Message="Configuring the Onion Agent service (server address, uninstall protection)..." />
+      <ProgressText Action="CheckUninstallPasswordHeadless" Message="Checking the uninstall password..." />
+      <ProgressText Action="DeleteRegRunKey" Message="Removing the Onion Agent Tray startup entry..." />
+      <ProgressText Action="RemoveInstallFolderExtras" Message="Cleaning up remaining Onion ProcOparetor Agent files..." />
+    </UI>
+
+    <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
+
+  </Package>
+</Wix>

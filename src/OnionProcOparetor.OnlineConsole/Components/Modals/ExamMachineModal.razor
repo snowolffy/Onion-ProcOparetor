@@ -1,0 +1,98 @@
+@* M1-5: one seat of the proctor page - who is on it, progress, and per-machine extend / move / remove. *@
+<ModalShell Title="@Machine.MachineName" OnClose="OnClose">
+    @{ var a = Machine.Attempt; }
+    <div class="data-card-head" style="margin-bottom:.6rem">
+        <div style="flex:1; min-width:0">
+            <div class="data-card-title">@(a?.DisplayName ?? "ยังไม่มีผู้สอบ")</div>
+            <div class="data-card-sub">@(a is null ? "" : string.Join(" · ", new[] { a.StudentCode, a.SchoolName, a.SeatNo is null ? null : "เลขที่ " + a.SeatNo }.Where(x => !string.IsNullOrWhiteSpace(x))))</div>
+        </div>
+        <span class="badge @Badge()">@Status.Label</span>
+    </div>
+    <dl class="data-card-rows">
+        <dt>เครื่อง</dt><dd>@(Machine.Online ? "ออนไลน์" : "ออฟไลน์")</dd>
+        @if (a is not null)
+        {
+            <dt>ความคืบหน้า</dt><dd>ตอบแล้ว @a.Answered / @a.Total ข้อ</dd>
+            @if (a.LastAnswerAt is { } la) { <dt>ตอบล่าสุด</dt><dd><TimeAgo Value="la" /></dd> }
+        }
+        @if (Machine.ExtraMinutes > 0) { <dt>เวลาที่ต่อให้</dt><dd>+@Machine.ExtraMinutes นาที</dd> }
+        @if (Machine.LastEvent is { } ev) { <dt>เหตุการณ์ล่าสุด</dt><dd>@ev.Type · <TimeAgo Value="ev.At" /></dd> }
+    </dl>
+
+    @if (!Round.IsEnded && !Machine.Removed)
+    {
+        @if (_mode == "move")
+        {
+            <div class="form-row" style="margin-top:.8rem">
+                <label>ย้ายไปเครื่อง (ว่าง ออนไลน์ ไม่มีผู้สอบ)</label>
+                <select @bind="_target">
+                    <option value="">เลือกเครื่อง...</option>
+                    @foreach (var c in FreeTargets())
+                    {
+                        <option value="@c.ClientGuid">@c.MachineName</option>
+                    }
+                </select>
+            </div>
+            <div class="toolbar">
+                <span class="spacer"></span>
+                <button class="btn btn-secondary" @onclick='() => _mode = ""'>ยกเลิก</button>
+                <button class="btn btn-primary" disabled="@string.IsNullOrEmpty(_target)" @onclick="() => OnMove.InvokeAsync(_target)">ย้าย</button>
+            </div>
+        }
+        else if (_mode == "extend")
+        {
+            <div class="exam-chips" style="margin-top:.8rem">
+                @foreach (var m in new[] { 5, 10, 15, 30 })
+                {
+                    <button type="button" class="btn btn-secondary" @onclick="() => OnExtend.InvokeAsync(m)">+@m นาที</button>
+                }
+            </div>
+        }
+        else if (_mode == "remove")
+        {
+            <div class="caption" style="margin-top:.8rem">เอาเครื่องนี้ออกจากรอบ ผู้สอบจะถูกส่งข้อสอบพร้อมงานที่ทำไว้ ทำย้อนกลับไม่ได้ (เพิ่มกลับได้จาก Console)</div>
+            <div class="toolbar">
+                <span class="spacer"></span>
+                <button class="btn btn-secondary" @onclick='() => _mode = ""'>ยกเลิก</button>
+                <button class="btn btn-danger" @onclick="OnRemove">เอาออกจากรอบ</button>
+            </div>
+        }
+        else
+        {
+            <div class="exam-chips" style="margin-top:.8rem">
+                @if (Round.IsRunning)
+                {
+                    <button class="btn btn-secondary" @onclick='() => _mode = "extend"'>ต่อเวลาเครื่องนี้</button>
+                }
+                @if (a is not null && a.State == "InProgress")
+                {
+                    <button class="btn btn-secondary" @onclick='() => _mode = "move"'>ย้ายเครื่อง</button>
+                }
+                <button class="btn btn-danger" @onclick='() => _mode = "remove"'>เอาออกจากรอบ</button>
+            </div>
+        }
+    }
+</ModalShell>
+
+@code {
+    [Parameter, EditorRequired] public ExamLiveClientDto Machine { get; set; } = null!;
+    [Parameter, EditorRequired] public ExamRoundDto Round { get; set; } = null!;
+    [Parameter, EditorRequired] public ExamSeatStatus Status { get; set; } = null!;
+    [Parameter] public List<ClientMachineDto> AllClients { get; set; } = new();
+    [Parameter] public HashSet<string> InRoundGuids { get; set; } = new();
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<int> OnExtend { get; set; }
+    [Parameter] public EventCallback<string> OnMove { get; set; }
+    [Parameter] public EventCallback OnRemove { get; set; }
+
+    private string _mode = "";
+    private string _target = "";
+
+    private IEnumerable<ClientMachineDto> FreeTargets() =>
+        AllClients.Where(c => c.IsOnline && c.ClientGuid != Machine.ClientGuid && !InRoundGuids.Contains(c.ClientGuid)).OrderBy(c => c.MachineName);
+
+    private string Badge() => Status.Kind switch
+    {
+        "done" => "badge-online", "warn" => "badge-warning", "lost" or "off" => "badge-offline", _ => "badge-accent"
+    };
+}

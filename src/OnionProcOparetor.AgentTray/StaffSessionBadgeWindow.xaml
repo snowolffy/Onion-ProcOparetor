@@ -1,0 +1,17 @@
+<Window x:Class="OnionProcOparetor.AgentTray.StaffSessionBadgeWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:cards="clr-namespace:OnionProcOparetor.AgentTray.Controls"
+        Title="Staff session"
+        SizeToContent="WidthAndHeight"
+        WindowStyle="None"
+        ResizeMode="NoResize"
+        Topmost="True"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        Style="{StaticResource AppWindowStyle}">
+    <!-- การ์ด Staff session มุมขวาล่าง (P2-T2 / wireframe p2-staff-card) - การ์ดแบบเดียวกับนักเรียนแต่สีส้ม (token เตือนของธีม)
+         หุบได้แต่ซ่อนไม่ได้: ต้องกด "จบ Staff session" จริงถึงจะหาย เวลาที่เหลือเห็นตลอดแม้หุบ
+         เดิมเป็นป้ายสีตายตัว + AllowsTransparency - เลิกใช้ทั้งสองอย่าง (หน้าต่างที่ซ่อนจากการจับภาพห้ามใช้ AllowsTransparency) -->
+    <cards:SessionCard x:Name="Card"/>
+</Window>

@@ -1,0 +1,95 @@
+<UserControl x:Class="OnionProcOparetor.Console.ModulesPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- หน้า "โมดูล" (M0-3, 2026-11-10) ตาม docs/wireframes/m0-modules.dc.html - Admin เท่านั้น
+         แถวโมดูลสร้างจาก code-behind (BuildRows) เพราะแต่ละแถวต้องผูกสวิตช์ + ข้อความผลกระทบของตัวเอง
+         ส่วนล่าง: โปรแกรมที่ติดตั้งเพิ่ม (อ่านอย่างเดียว) และ "ลบข้อมูลของโมดูล" (เฉพาะโมดูลที่ปิดอยู่) -->
+    <UserControl.Resources>
+        <!-- สวิตช์เปิด/ปิด (ราง + ปุ่มกลม) - CheckBox ของธีมไม่ชัดพอบนการ์ด จึงทำสวิตช์เอง -->
+        <Style x:Key="ModuleSwitch" TargetType="ToggleButton">
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <StackPanel Orientation="Horizontal" Background="Transparent">
+                            <Grid Width="40" Height="22">
+                                <Border x:Name="Track" CornerRadius="11" BorderThickness="1"
+                                        Background="{DynamicResource Brush.Border.Default}"
+                                        BorderBrush="{DynamicResource Brush.Border.Default}"/>
+                                <Ellipse x:Name="Knob" Width="16" Height="16" Fill="White"
+                                         HorizontalAlignment="Left" Margin="3,0,0,0"/>
+                            </Grid>
+                            <TextBlock Text="{TemplateBinding Content}" Margin="8,0,0,0" VerticalAlignment="Center"
+                                       Foreground="{TemplateBinding Foreground}" FontSize="13"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Track" Property="Background" Value="{DynamicResource Brush.Accent.Default}"/>
+                                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource Brush.Accent.Default}"/>
+                                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+                                <Setter TargetName="Knob" Property="Margin" Value="0,0,3,0"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.5"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="โมดูล" Style="{StaticResource Heading2}"/>
+            <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
+                       Text="เปิด/ปิดความสามารถของทั้งระบบ · Admin เท่านั้น · เครื่องนักเรียนรับค่าใหม่ภายใน 1 รอบ poll (~30 วิ)"/>
+        </StackPanel>
+
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,0,12,0" MaxWidth="900" HorizontalAlignment="Left">
+                <TextBlock x:Name="LoadErrorText" Visibility="Collapsed" Margin="0,0,0,8" TextWrapping="Wrap"
+                           Foreground="{DynamicResource Brush.Danger.Default}"/>
+
+                <!-- แถว Core (ปิดไม่ได้) + แถวโมดูลทั้งหมด -->
+                <Border Style="{StaticResource Card}" Padding="0">
+                    <StackPanel x:Name="ModuleRowsPanel"/>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Padding="16" Margin="0,14,0,0">
+                    <StackPanel>
+                        <TextBlock Text="โปรแกรมที่ติดตั้งเพิ่ม (จาก MSI)" Style="{StaticResource Body}" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,6,0,0" TextWrapping="Wrap"
+                                   Text="Exam Shell · มากับ Agent MSI (feature ระบบสอบ) ไม่รายงานสถานะรายเครื่องกลับ Server"/>
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"
+                                   Text="Roster Manager · ติดตั้งที่เครื่องครู (ไม่รายงานกลับ Server จึงไม่แสดงสถานะ)"/>
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,2,0,0" TextWrapping="Wrap"
+                                   Text="RemoteBridge · ไม่รายงานสถานะกลับ Server จึงไม่แสดงสถานะที่นี่"/>
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Text="ส่วนนี้อ่านอย่างเดียว ติดตั้ง/ถอนผ่าน MSI · ยังไม่มีข้อมูลรายเครื่องว่าเครื่องไหนมีโปรแกรมเสริมใดบ้าง"/>
+                    </StackPanel>
+                </Border>
+
+                <Border Style="{StaticResource Card}" Padding="16" Margin="0,14,0,32">
+                    <StackPanel>
+                        <TextBlock Text="ลบข้อมูลของโมดูล" Style="{StaticResource Body}" FontWeight="SemiBold"/>
+                        <TextBlock Style="{StaticResource Caption}" Margin="0,4,0,0" TextWrapping="Wrap"
+                                   Text="ลบได้เฉพาะโมดูลที่ปิดอยู่ · สำรองข้อมูลทั้งชุดให้อัตโนมัติก่อนลบ · ต้องพิมพ์ชื่อโมดูลยืนยัน · ข้อมูลของโมดูลอื่นไม่ถูกแตะ"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <ComboBox x:Name="PurgeModuleCombo" Width="260" Height="34" DisplayMemberPath="Name"
+                                      AutomationProperties.Name="โมดูลที่จะลบข้อมูล"/>
+                            <Button x:Name="PurgeButton" Content="ลบข้อมูล…" Style="{StaticResource ButtonDanger}"
+                                    Margin="10,0,0,0" Padding="14,8" Click="PurgeButton_Click"/>
+                        </StackPanel>
+                        <TextBlock x:Name="PurgeHintText" Style="{StaticResource Caption}" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

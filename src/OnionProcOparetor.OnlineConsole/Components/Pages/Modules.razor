@@ -1,0 +1,264 @@
+@* M0-3 (2026-11-10): Settings > Modules (Admin only) - docs/wireframes/m0-modules. Switch each module on/off with a
+   confirmation that spells out what happens on the student machines, see the read-only list of add-on programs
+   (from the MSI), and delete the data of a module that is switched off (Server backs up the whole set first;
+   you must type the module's name). Mirrors the WPF Console's ModulesPage.
+
+   The menu around this page is rendered statically (see MainLayout), so after a switch changes we reload the page
+   once - that is what makes the menu pick up the new module list straight away. *@
+@page "/modules"
+@rendermode InteractiveServer
+@inherits AuthenticatedPageBase
+@inject ToastService Toasts
+@inject NavigationManager Navigation
+
+<PageTitle>โมดูล - OnionProcOparetor Online Console</PageTitle>
+
+<div class="page-head">
+    <div>
+        <h2 class="heading2" style="margin:0">โมดูล</h2>
+        <div class="page-subtitle">เปิด/ปิดความสามารถของทั้งระบบ · Admin เท่านั้น · เครื่องนักเรียนรับค่าใหม่ภายใน 1 รอบ poll (~30 วิ)</div>
+    </div>
+</div>
+
+@if (_loading)
+{
+    @for (var i = 0; i < 4; i++) { <div class="skeleton skeleton-card"></div> }
+}
+else if (_modules is null)
+{
+    <div class="card"><div class="error-text">โหลดรายการโมดูลไม่สำเร็จ (ต้องเป็น Admin และต่อ Server อยู่)</div></div>
+}
+else
+{
+    <div class="card" style="padding:0">
+        <div class="module-row">
+            <div class="module-main">
+                <strong>Core <span class="badge badge-accent" style="margin-left:.4rem">เปิดเสมอ</span></strong>
+                <span class="caption">เครื่อง, ผังที่นั่ง, กฎโปรแกรม, Live View, ผู้ใช้, Logs, สำรองข้อมูล, รหัสฉุกเฉิน</span>
+            </div>
+            <div class="module-meta caption">core.db + activitylog.db</div>
+            <div class="caption module-right">ปิดไม่ได้</div>
+        </div>
+        @foreach (var module in _modules)
+        {
+            var info = InfoFor(module.Key);
+            <div class="module-row" @key="module.Key">
+                <div class="module-main">
+                    <strong>@module.Name</strong>
+                    <span class="caption">@info.Description</span>
+                    @if (!string.IsNullOrEmpty(info.Dependency))
+                    {
+                        <span class="caption module-dep">@info.Dependency</span>
+                    }
+                </div>
+                <div class="module-meta caption">@module.DbFile · @FormatSize(module.SizeBytes)</div>
+                <div class="module-right">
+                    <button type="button" role="switch" aria-checked="@(module.Enabled ? "true" : "false")"
+                            aria-label="เปิด/ปิดโมดูล @module.Name"
+                            class="module-switch @(module.Enabled ? "on" : "")" disabled="@_busy"
+                            @onclick="() => OnSwitchClicked(module)">
+                        <span class="module-switch-track"><span class="module-switch-knob"></span></span>
+                        <span>@(module.Enabled ? "เปิด" : "ปิด")</span>
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+
+    <div class="card">
+        <h3 class="heading2" style="font-size:15px">โปรแกรมที่ติดตั้งเพิ่ม (จาก MSI)</h3>
+        <div class="caption">Exam Shell · มากับ Agent MSI (feature ระบบสอบ) ไม่รายงานสถานะรายเครื่องกลับ Server</div>
+        <div class="caption">Roster Manager · ติดตั้งที่เครื่องครู (ไม่รายงานกลับ Server จึงไม่แสดงสถานะ)</div>
+        <div class="caption">RemoteBridge · ไม่รายงานสถานะกลับ Server จึงไม่แสดงสถานะที่นี่</div>
+        <div class="caption" style="margin-top:.5rem">ส่วนนี้อ่านอย่างเดียว ติดตั้ง/ถอนผ่าน MSI · ยังไม่มีข้อมูลรายเครื่องว่าเครื่องไหนมีโปรแกรมเสริมใดบ้าง</div>
+    </div>
+
+    <div class="card">
+        <h3 class="heading2" style="font-size:15px">ลบข้อมูลของโมดูล</h3>
+        <div class="caption" style="margin-bottom:.6rem">ลบได้เฉพาะโมดูลที่ปิดอยู่ · สำรองข้อมูลทั้งชุดให้อัตโนมัติก่อนลบ · ต้องพิมพ์ชื่อโมดูลยืนยัน · ข้อมูลของโมดูลอื่นไม่ถูกแตะ</div>
+        @{ var closed = _modules.Where(m => !m.Enabled).ToList(); }
+        @if (closed.Count == 0)
+        {
+            <div class="caption">ยังไม่มีโมดูลที่ปิดอยู่ - ปิดโมดูลที่ต้องการก่อน จึงจะลบข้อมูลของโมดูลนั้นได้ (RemoteBridge ไม่มีฐานข้อมูลให้ลบ)</div>
+        }
+        else
+        {
+            <div class="toolbar" style="margin-bottom:0">
+                <select @bind="_purgeKey" aria-label="โมดูลที่จะลบข้อมูล" style="max-width:260px">
+                    @foreach (var m in closed)
+                    {
+                        <option value="@m.Key">@m.Name</option>
+                    }
+                </select>
+                <button class="btn btn-danger" disabled="@_busy" @onclick="OpenPurge">ลบข้อมูล…</button>
+            </div>
+        }
+    </div>
+}
+
+@if (_confirmOff is not null)
+{
+    <ModalShell Title="@($"ปิดโมดูล \"{_confirmOff.Name}\"?")" OnClose="CancelOff">
+        <ul style="margin:0 0 1rem 1.1rem; padding:0; line-height:1.6">
+            @foreach (var effect in InfoFor(_confirmOff.Key).OffEffects)
+            {
+                <li>@effect</li>
+            }
+        </ul>
+        <div class="toolbar" style="margin-bottom:0">
+            <span class="spacer"></span>
+            <button class="btn btn-secondary" @onclick="CancelOff">ยกเลิก</button>
+            <button class="btn btn-danger" disabled="@_busy" @onclick="ConfirmOff">ปิดโมดูล</button>
+        </div>
+    </ModalShell>
+}
+
+@if (_purgeTarget is not null)
+{
+    <ModalShell Title="ลบข้อมูลของโมดูล" OnClose="CancelPurge">
+        <div style="margin-bottom:.8rem">
+            จะลบข้อมูลทั้งหมดของโมดูล <strong>@_purgeTarget.Name</strong> (@_purgeTarget.DbFile) ออกถาวร
+            <ul style="margin:.5rem 0 0 1.1rem; padding:0; line-height:1.6">
+                <li>ระบบสำรองข้อมูลทั้งชุดไว้ให้ก่อนอัตโนมัติ (เก็บในโฟลเดอร์สำรองของ Server)</li>
+                <li>ข้อมูลของโมดูลอื่นและ Core ไม่ถูกแตะ</li>
+                <li>เปิดโมดูลกลับมาจะเริ่มจากค่าตั้งต้นเหมือนติดตั้งใหม่</li>
+            </ul>
+        </div>
+        <div class="form-row">
+            <label>พิมพ์ "@_purgeTarget.Name" เพื่อยืนยัน</label>
+            <input type="text" @bind="_purgeText" @bind:event="oninput" autocomplete="off" aria-label="พิมพ์ชื่อโมดูลเพื่อยืนยัน" />
+        </div>
+        <div class="toolbar" style="margin-bottom:0">
+            <span class="spacer"></span>
+            <button class="btn btn-secondary" @onclick="CancelPurge">ยกเลิก</button>
+            <button class="btn btn-danger" disabled="@(_busy || _purgeText.Trim() != _purgeTarget.Name)" @onclick="ConfirmPurge">ลบข้อมูล</button>
+        </div>
+    </ModalShell>
+}
+
+@code {
+    private sealed record ModuleInfo(string Description, string? Dependency, string[] OffEffects);
+
+    private static readonly Dictionary<string, ModuleInfo> Infos = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["website"] = new(
+            "กฎเว็บ, แหล่งรายการเว็บ, hardening เบราว์เซอร์, ชุด Allow-list, ประวัติเว็บ, โหมดสอบ (allow-list)",
+            "ปิดแล้ว: ชุดสอบที่อนุญาตบางเว็บจะบล็อกทุกเว็บแทน (เมื่อระบบสอบใหม่ M1 มา)",
+            new[]
+            {
+                "ภายใน ~30 วิ เครื่องนักเรียนจะล้าง policy เว็บทั้งหมด (กฎเว็บ, hardening เบราว์เซอร์) และหยุดส่งประวัติเว็บ",
+                "เมนู \"เว็บ\" หายจาก Console และมือถือของทุกคน",
+                "ข้อมูลกฎและประวัติยังเก็บไว้ เปิดกลับแล้วใช้ได้เหมือนเดิม"
+            }),
+        ["signin"] = new(
+            "บัญชีนักเรียน, จอล็อกอิน, ประวัติการใช้เครื่อง · ตั้งบังคับล็อกอินได้ที่ ตั้งค่า › Sign-in",
+            "ปิดแล้ว: ไม่มีจอล็อกอินที่เครื่องนักเรียน · ระบบสอบเหลือแค่แบบ Guest",
+            new[]
+            {
+                "ภายใน ~30 วิ เครื่องนักเรียนจะไม่ขึ้นจอล็อกอินอีก ใช้เครื่องได้เลยโดยไม่ต้องล็อกอิน",
+                "เมนู \"นักเรียน\" และการ์ด \"นักเรียนที่ล็อกอิน\" หายจาก Console และมือถือของทุกคน",
+                "ข้อมูลนักเรียนและประวัติยังเก็บไว้ เปิดกลับแล้วใช้ได้เหมือนเดิม"
+            }),
+        ["teaching"] = new(
+            "เปิด URL/โปรแกรมทั้งห้อง, ยกมือ, แจก/เก็บไฟล์",
+            "ปิดแล้ว: ระบบสอบไม่เก็บไฟล์อัตโนมัติตอนหมดเวลา (เมื่อระบบสอบใหม่ M1 มา)",
+            new[]
+            {
+                "นักเรียนยกมือไม่ได้ · ครูเปิด URL/โปรแกรมทั้งห้อง และแจก/เก็บไฟล์ไม่ได้",
+                "เมนู \"เครื่องมือสอน\" และคิวยกมือบนหน้าแรกหายจาก Console และมือถือของทุกคน",
+                "ข้อมูลที่ตั้งไว้ (รายการโปรแกรมที่เปิดได้ ฯลฯ) ยังเก็บไว้ เปิดกลับแล้วใช้ได้เหมือนเดิม"
+            }),
+    };
+
+    private static ModuleInfo InfoFor(string key) =>
+        Infos.TryGetValue(key, out var info) ? info : new ModuleInfo(string.Empty, null, Array.Empty<string>());
+
+    private static string FormatSize(long bytes) =>
+        bytes >= 1_048_576 ? $"{bytes / 1_048_576.0:0.0} MB" : bytes >= 1024 ? $"{bytes / 1024.0:0} KB" : $"{bytes} B";
+
+    private List<ModuleDetailDto>? _modules;
+    private bool _loading = true;
+    private bool _busy;
+    private ModuleDetailDto? _confirmOff;
+    private ModuleDetailDto? _purgeTarget;
+    private string _purgeKey = string.Empty;
+    private string _purgeText = string.Empty;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await base.OnInitializedAsync();
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _modules = await Api.GetModuleDetailsAsync();
+        _purgeKey = _modules?.FirstOrDefault(m => !m.Enabled)?.Key ?? string.Empty;
+        _loading = false;
+    }
+
+    /// <summary>Turning on needs no confirmation; turning off always asks first (and says what happens on the student machines).</summary>
+    private async Task OnSwitchClicked(ModuleDetailDto module)
+    {
+        if (module.Enabled)
+        {
+            _confirmOff = module;
+            return;
+        }
+        await SetEnabledAsync(module, true);
+    }
+
+    private void CancelOff() => _confirmOff = null;
+
+    private async Task ConfirmOff()
+    {
+        var module = _confirmOff;
+        _confirmOff = null;
+        if (module is not null)
+        {
+            await SetEnabledAsync(module, false);
+        }
+    }
+
+    private async Task SetEnabledAsync(ModuleDetailDto module, bool enabled)
+    {
+        _busy = true;
+        var (success, message) = await Api.SetModuleEnabledAsync(module.Key, enabled);
+        _busy = false;
+        if (!success)
+        {
+            Toasts.Error(message);
+            return;
+        }
+
+        // The menu is part of the statically-rendered layout - reload so it is rebuilt from the new module list.
+        Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+    }
+
+    private void OpenPurge()
+    {
+        _purgeTarget = _modules?.FirstOrDefault(m => m.Key == _purgeKey && !m.Enabled);
+        _purgeText = string.Empty;
+    }
+
+    private void CancelPurge() => _purgeTarget = null;
+
+    private async Task ConfirmPurge()
+    {
+        var target = _purgeTarget;
+        if (target is null) return;
+
+        _busy = true;
+        var (success, message, result) = await Api.PurgeModuleDataAsync(target.Key, _purgeText.Trim());
+        _busy = false;
+        _purgeTarget = null;
+        if (!success)
+        {
+            Toasts.Error(message);
+            return;
+        }
+
+        Toasts.Success($"ลบข้อมูลโมดูล {target.Name} แล้ว · สำรองไว้ที่ {result?.BackupDirectory}");
+        await LoadAsync();
+    }
+}

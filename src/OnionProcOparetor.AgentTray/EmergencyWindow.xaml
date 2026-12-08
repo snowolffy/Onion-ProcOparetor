@@ -1,0 +1,64 @@
+<Window x:Class="OnionProcOparetor.AgentTray.EmergencyWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Onion ProcOparetor - รหัสฉุกเฉิน"
+        Height="420" Width="460"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="NoResize"
+        Topmost="True"
+        Style="{StaticResource AppWindowStyle}">
+    <!-- WP3-4 (2026-10-31) - ตรงตาม docs/wireframes/st-emergency.dc.html ย่อจากเวอร์ชันเต็มจอ
+         (1280x720, ไม่มีแถบหัว/ปุ่มปิดเครื่อง-รีสตาร์ท) เดิมเปิดได้แค่จากเมนู tray เท่านั้น (ตอนที่
+         WP3-3 ยังไม่ merge) ตอนนี้ (WP3-4b, 2026-10-31) เปิดจากลิงก์ "รหัสฉุกเฉิน"/แบนเนอร์ใน
+         StudentLoginWindow ด้วยแล้ว (ดูที่นั่น) - Topmost="True" เพิ่มเข้ามาตอนนี้เพราะ
+         StudentLoginWindow เองก็ Topmost+Maximized อยู่แล้ว ถ้าหน้าต่างนี้ไม่ Topmost ด้วยจะเปิดมาแล้ว
+         โดนจอล็อกอินบังอยู่ข้างหลัง กดอะไรไม่ได้เลย ปุ่ม "ปลดล็อกชั่วคราว" ยิง POST ไปที่ Agent local
+         API /emergency/verify ตรงๆ -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource BrandHeaderBar}">
+            <StackPanel Orientation="Horizontal">
+                <Border Style="{StaticResource LogoPlaceholder}">
+                    <!-- โลโก้เวกเตอร์ (WP UI-7c) - "small" เพราะ LogoPlaceholder = 30px (≤32px) -->
+                    <Image Source="{StaticResource Logo.App.Small}" Stretch="Uniform"/>
+                </Border>
+                <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="Onion ProcOparetor" Style="{StaticResource BrandHeaderTitleText}"/>
+                    <TextBlock Text="รหัสฉุกเฉิน" Style="{StaticResource BrandHeaderSubText}"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="24">
+            <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="ConnectivityText" Text="กำลังตรวจสอบการเชื่อมต่อ Server..."
+                           Style="{StaticResource LabelText}" TextWrapping="Wrap"
+                           HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,16"/>
+
+                <TextBlock Text="ปลดเครื่องด้วยรหัสฉุกเฉิน" FontSize="14" FontWeight="Bold"
+                           Style="{StaticResource LabelText}" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                <TextBlock Text="ครูเปิดแอป Authenticator บนมือถือ แล้วพิมพ์รหัส 6 หลักที่เห็นตอนนี้"
+                           Style="{StaticResource LabelText}" FontSize="11" TextWrapping="Wrap"
+                           HorizontalAlignment="Center" TextAlignment="Center" Margin="0,0,0,14"/>
+
+                <TextBox x:Name="CodeBox" MaxLength="6" FontSize="26" FontFamily="Consolas"
+                         TextAlignment="Center" Height="52" Margin="0,0,0,14"/>
+
+                <Button x:Name="UnlockButton" Content="ปลดล็อกชั่วคราว" Height="36"
+                        Style="{StaticResource ButtonPrimary}" Click="UnlockButton_Click"/>
+
+                <TextBlock x:Name="StatusText" Margin="0,12,0,0" TextWrapping="Wrap"
+                           HorizontalAlignment="Center" TextAlignment="Center"
+                           FontSize="11" Foreground="{DynamicResource Brush.Danger.Default}"/>
+
+                <TextBlock Text="ปลดแล้วเครื่องใช้งานแบบไม่ระบุชื่อ พอ Server กลับมาระบบจะบันทึกย้อนหลังว่าเครื่องนี้ถูกปลดเมื่อไร"
+                           Style="{StaticResource LabelText}" FontSize="10" TextWrapping="Wrap"
+                           HorizontalAlignment="Center" TextAlignment="Center" Margin="0,16,0,0"/>
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

@@ -1,0 +1,33 @@
+@* M1-5: message to the machines of the round (only the round's online machines, not the whole lab). *@
+<ModalShell Title="ส่งข้อความถึงเครื่องในรอบสอบ" OnClose="OnClose">
+    <div class="form-row">
+        <label>หัวข้อ (ไม่บังคับ)</label>
+        <input type="text" @bind="_title" />
+    </div>
+    <div class="form-row">
+        <label>ข้อความ</label>
+        <textarea rows="4" @bind="_text"></textarea>
+    </div>
+    <div class="caption">ส่งถึงเครื่องที่ออนไลน์ในรอบนี้ (จากทั้งหมด @Count เครื่อง)</div>
+    @if (_error is not null) { <div class="error-text">@_error</div> }
+    <div class="toolbar">
+        <span class="spacer"></span>
+        <button class="btn btn-secondary" @onclick="OnClose">ยกเลิก</button>
+        <button class="btn btn-primary" @onclick="Send">ส่ง</button>
+    </div>
+</ModalShell>
+
+@code {
+    [Parameter] public int Count { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<(string? Title, string Text)> OnSend { get; set; }
+    private string? _title;
+    private string _text = string.Empty;
+    private string? _error;
+
+    private async Task Send()
+    {
+        if (string.IsNullOrWhiteSpace(_text)) { _error = "กรอกข้อความก่อน"; return; }
+        await OnSend.InvokeAsync((_title, _text));
+    }
+}

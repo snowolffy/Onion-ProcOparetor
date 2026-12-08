@@ -1,0 +1,6 @@
+{
+  "name": "onion-docs-word",
+  "private": true,
+  "description": "สร้างเอกสาร Word จาก docs/*.md ด้วยธีมของ OnionProcOparetor",
+  "dependencies": { "docx": "^9.5.0" }
+}

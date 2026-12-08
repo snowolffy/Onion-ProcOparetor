@@ -1,0 +1,112 @@
+<UserControl x:Class="OnionProcOparetor.Console.ProgramReviewPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:OnionProcOparetor.UI.Controls;assembly=OnionProcOparetor.UI">
+    <!-- Program Review เป็นหน้าใน shell (WP6, 2026-10-30) - เดิมเป็นหน้าต่างลอย ProgramReviewWindow
+         เนื้อหา/คอลัมน์/พฤติกรรมเหมือนเดิมทุกอย่าง ที่เปลี่ยนคือ:
+         - ผลของการกด อนุญาต/บล็อก และ error ไปเป็น toast แทนข้อความแทรกในหน้า
+         - บรรทัดสรุป ("พบ N รายการ - เรียงตาม...") ยังอยู่ในหน้า เพราะเป็นบริบทของตารางที่ต้องเห็นตลอด
+           ไม่ใช่ผลลัพธ์ที่เกิดแล้วจบ (โดยเฉพาะคำเตือนว่าตารางถูกตัดที่ 200 แถว) -->
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Grid.Column="0" Text="Program Review" Style="{StaticResource Heading2}" VerticalAlignment="Center"/>
+            <ComboBox Grid.Column="1" x:Name="FilterCombo" Width="160" VerticalAlignment="Center"
+                      SelectionChanged="FilterCombo_SelectionChanged">
+                <ComboBoxItem Content="รอตรวจสอบ" Tag="flagged" IsSelected="True"/>
+                <ComboBoxItem Content="ที่บล็อกอยู่" Tag="blocked"/>
+                <ComboBoxItem Content="ที่อนุญาตไว้" Tag="allowed"/>
+                <ComboBoxItem Content="ที่ครูตัดสินเอง" Tag="manual"/>
+                <ComboBoxItem Content="ทั้งหมด" Tag="all"/>
+            </ComboBox>
+            <!-- หมวด: รายการในกล่องนี้สร้างจากข้อมูลจริงตอน refresh (ดู RebuildCategoryCombo) ไม่ได้
+                 ประกาศไว้ตายตัวใน XAML เพราะต้องมีจำนวนแถวต่อหมวดกำกับ และต้องซ่อนหมวดที่ไม่มีของ -->
+            <ComboBox Grid.Column="3" x:Name="CategoryCombo" Width="200" VerticalAlignment="Center"
+                      SelectionChanged="CategoryCombo_SelectionChanged"/>
+            <Button Grid.Column="5" Content="รีเฟรช" Style="{StaticResource ButtonSecondary}"
+                    Padding="10,5" FontSize="11" Click="RefreshButton_Click"/>
+        </Grid>
+
+        <!-- UI-4 (2026-11-04): ไอคอนหมุน (SpinningLoaderIcon) คู่กับข้อความสถานะ -->
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,10">
+            <controls:IconPresenter x:Name="SummaryLoadingIcon" Style="{StaticResource SpinningLoaderIcon}"
+                                    Visibility="Collapsed" Margin="0,0,6,0"/>
+            <TextBlock x:Name="SummaryText" Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <Grid Grid.Row="2">
+            <Border CornerRadius="12" ClipToBounds="True"
+                    Background="{DynamicResource Brush.Background.Card}"
+                    BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="1">
+                <DataGrid x:Name="VerdictsGrid" AutoGenerateColumns="False" IsReadOnly="True"
+                          SelectionMode="Single"
+                          Background="Transparent"
+                          BorderThickness="0"
+                          RowBackground="{DynamicResource Brush.Background.Card}"
+                          AlternatingRowBackground="{DynamicResource Brush.Background.Card}"
+                          HorizontalGridLinesBrush="{DynamicResource Brush.Border.Default}"
+                          VerticalGridLinesBrush="{DynamicResource Brush.Border.Default}"
+                          RowHeight="38" CanUserAddRows="False"
+                          SelectionChanged="VerdictsGrid_SelectionChanged"
+                          ColumnHeaderStyle="{StaticResource ConsoleGridColumnHeaderStyle}"
+                          RowStyle="{StaticResource ConsoleGridRowStyle}"
+                          CellStyle="{StaticResource ConsoleGridCellStyle}">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="โปรแกรม" Binding="{Binding DisplayName}" Width="*"/>
+                        <DataGridTextColumn Header="หมวด" Binding="{Binding CategoryText}" Width="110"/>
+                        <DataGridTextColumn Header="คะแนน" Binding="{Binding Score}" Width="70"/>
+                        <DataGridTextColumn Header="สถานะ" Binding="{Binding ActionText}" Width="90"/>
+                        <DataGridTextColumn Header="ที่มา" Binding="{Binding SourceText}" Width="130"/>
+                        <DataGridTextColumn Header="พบ (ครั้ง)" Binding="{Binding SightingCount}" Width="80"/>
+                        <DataGridTextColumn Header="เครื่องล่าสุด" Binding="{Binding LastSeenOnMachine}" Width="120"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Border>
+            <ContentControl x:Name="EmptyText"
+                            Style="{StaticResource EmptyState}" controls:Nav.Icon="search"
+                            Content="ไม่มีรายการในหมวดนี้" Tag="โปรแกรมที่ระบบตัดสินเองไม่ได้จะมารอให้ครูตรวจที่นี่"
+                            Visibility="Collapsed"/>
+        </Grid>
+
+        <!-- เหตุผลของคะแนน - ส่วนที่ทำให้ครูตัดสินใจได้จริง ไม่ใช่แค่เห็นตัวเลขลอยๆ -->
+        <Border Grid.Row="3" Style="{StaticResource Card}" Margin="0,12,0,0">
+            <StackPanel>
+                <TextBlock Text="เหตุผลที่ได้คะแนนนี้" Style="{StaticResource Caption}" Margin="0,0,0,6"/>
+                <ScrollViewer MaxHeight="120" VerticalScrollBarVisibility="Auto">
+                    <TextBlock x:Name="ReasonsText" FontFamily="Consolas" FontSize="12"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource Brush.Text.Secondary}"
+                               Text="เลือกโปรแกรมจากตารางด้านบนเพื่อดูเหตุผล"/>
+                </ScrollViewer>
+            </StackPanel>
+        </Border>
+
+        <!-- ชิดซ้าย ไม่ใช่ขวาแบบตอนเป็นหน้าต่างลอย (WP6): มุมขวาล่างของ shell คือที่ของ toast และ error
+             toast ค้างจนกดปิด - ถ้าปุ่มอยู่ขวาล่าง error ของการกดครั้งก่อนจะบังปุ่มที่ต้องกดครั้งถัดไปพอดี -->
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,12,0,0">
+            <Button x:Name="AllowButton" Content="อนุญาตถาวร (ทุกเครื่อง)" Style="{StaticResource ButtonSecondary}"
+                    Padding="16,7" Margin="0,0,10,0" IsEnabled="False" Click="AllowButton_Click"/>
+            <!-- สไตล์ (C1, 2026-10-31): เปลี่ยนจาก ButtonPrimary เป็น ButtonDanger - ตรงกับ wireframe
+                 con-programreview.dc.html ที่ทำปุ่ม "บล็อกถาวร" เป็น btn-danger (ขอบ/ตัวอักษรแดง) ชัดเจนว่า
+                 เป็นการกระทำที่ทำลาย/บล็อกถาวรทั้งห้อง ต่างจาก ButtonPrimary ปกติที่ใช้กับ action ทั่วไป -
+                 ButtonDanger มีอยู่แล้วในธีม ใช้ปุ่ม DELETE ในหน้า ผู้ใช้ ด้วย -->
+            <Button x:Name="BlockButton" Content="บล็อกถาวร (ทุกเครื่อง)" Style="{StaticResource ButtonDanger}"
+                    Padding="16,7" IsEnabled="False" Click="BlockButton_Click"/>
+        </StackPanel>
+    </Grid>
+</UserControl>

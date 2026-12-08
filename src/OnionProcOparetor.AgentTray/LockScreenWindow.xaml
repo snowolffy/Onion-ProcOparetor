@@ -1,0 +1,33 @@
+<Window x:Class="OnionProcOparetor.AgentTray.LockScreenWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Locked"
+        WindowStyle="None"
+        WindowState="Maximized"
+        Topmost="True"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        Background="{DynamicResource Brush.Stage.Background}">
+    <!-- จอล็อก (P2-T2 / wireframe st-locked): พื้นดำ (token Brush.Stage.Background) + ข้อความกลางจอ + เวลา/ชื่อเครื่องด้านล่าง
+         ไม่มี ConnectionBar (ตัดสินแล้ว) และไม่ผูก WindowFade (จอล็อกต้องขึ้น/ปลดทันที) -->
+    <Grid>
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="900">
+            <TextBlock Text="หน้าจอถูกล็อกโดยครูผู้สอน" FontSize="22" TextAlignment="Center" Margin="0,0,0,12"
+                       Foreground="{DynamicResource Brush.Stage.Text}" Opacity="0.85"/>
+            <TextBlock x:Name="LockMessageText"
+                       Foreground="{DynamicResource Brush.Stage.Text}" FontSize="34" FontWeight="Bold"
+                       TextAlignment="Center" TextWrapping="Wrap"/>
+            <!-- P2-L2: "ล็อกโดย [ชื่อครู]" - ซ่อนเมื่อไม่ทราบผู้สั่ง (RemoteBridge / Console เก่า) -->
+            <TextBlock x:Name="LockedByText" Visibility="Collapsed" FontSize="24" TextAlignment="Center" Margin="0,12,0,0"
+                       Foreground="{DynamicResource Brush.Stage.Text}" Opacity="0.9"/>
+            <!-- ชื่อเครื่อง · เวลาล็อก ย้ายมาชิดข้อความหลัก (เดิมอยู่ล่างจอ ห่างจนอ่านไม่เชื่อมกัน) -->
+            <TextBlock x:Name="MachineText" FontSize="18" TextAlignment="Center" Margin="0,8,0,0"
+                       Foreground="{DynamicResource Brush.Stage.Text}" Opacity="0.78"/>
+        </StackPanel>
+
+        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,40">
+            <TextBlock x:Name="ClockText" FontSize="36" FontWeight="SemiBold" TextAlignment="Center"
+                       Foreground="{DynamicResource Brush.Stage.Text}"/>
+        </StackPanel>
+    </Grid>
+</Window>

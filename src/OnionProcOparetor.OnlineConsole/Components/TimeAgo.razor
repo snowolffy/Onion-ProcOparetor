@@ -1,0 +1,6 @@
+@* เวลาแบบไทย "12/11/69 14:32 น." (P2-O1) · tooltip/กดค้างเห็นวินาที · ใช้ ThaiTime (UTC แสดงเป็น UTC+7) *@
+<span title="@ThaiTime.FormatWithSeconds(Value)">@ThaiTime.Format(Value)</span>
+
+@code {
+    [Parameter, EditorRequired] public DateTime Value { get; set; }
+}

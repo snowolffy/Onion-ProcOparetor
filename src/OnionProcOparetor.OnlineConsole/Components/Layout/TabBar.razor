@@ -1,0 +1,68 @@
+@* Bottom tab bar - the primary navigation on phones and tablets (hidden from 900px up, where the
+   sidebar is permanently visible instead).
+
+   Why this exists at all: a top-left hamburger is roughly the furthest point on a phone screen from a
+   right-handed thumb, and it hides every destination behind a tap, so people forget the app has them.
+   The consistent published guidance is "up to five top-level destinations belong in a visible bottom
+   bar; the rest belong in a menu", and teams that made the switch report large jumps in feature
+   discovery for exactly that reason. So the screens a teacher opens mid-lesson are always one
+   thumb-tap away, and everything else stays behind "เมนู", which opens the same drawer.
+
+   M0-3 (2026-11-10): the tabs are filtered by role like the drawer menu - a Teacher has no Rules/Programs tabs and a
+   proctor only has "คุมสอบ" + "เมนู" (wireframe m0-oc-menu: "แท็บล่างก็กรองแบบเดียวกัน"). All the tabs here are Core pages,
+   so module switches never change this bar.
+
+   Plain <NavLink>s (anchors) rather than click handlers, deliberately: this component is rendered
+   inside the statically-rendered layout, so anchors are the only navigation that can work here at all -
+   and they are also what gives long-press-to-open-in-new-tab, middle-click, and keyboard focus order
+   for free. The "เมนู" item is the one non-navigation control, and it goes through the same
+   data-drawer-toggle hook app.js binds for the header button. *@
+@inject NavStateService NavService
+
+<nav class="tab-bar" aria-label="เมนูหลัก">
+    @if (_role is not null)
+    {
+        @foreach (var tab in Tabs.Where(t => t.Roles.Contains(_role) && (t.Module is null || (_state?.ModuleOn(t.Module) ?? true))))
+        {
+            <NavLink class="tab-item" href="@tab.Href" Match="@(tab.Href.Length == 0 ? NavLinkMatch.All : NavLinkMatch.Prefix)">
+                <Icon Name="@tab.Icon" Size="21" /> <span>@tab.Label</span>
+            </NavLink>
+        }
+    }
+    <button type="button" class="tab-item" data-drawer-toggle aria-controls="app-drawer" aria-expanded="false">
+        <Icon Name="more-horizontal" Size="21" /> <span>เมนู</span>
+    </button>
+</nav>
+
+@code {
+    // Screen View is deliberately NOT a tab: it only ever makes sense for one specific machine, so it is reached
+    // from that machine's row/card.
+    private sealed record Tab(string Href, string Label, string Icon, string[] Roles, string? Module = null);
+
+    private static readonly string[] AdminTeacher = { NavCatalog.Admin, NavCatalog.Teacher };
+    private static readonly string[] AdminOnly = { NavCatalog.Admin };
+    private static readonly string[] ProctorOnly = { NavCatalog.Proctor };
+
+    private static readonly Tab[] Tabs =
+    {
+        new("", "Clients", "monitor", AdminTeacher),
+        new("rules", "Rules", "shield", AdminOnly),
+        new("program-review", "Programs", "search", AdminOnly),
+        new("logs", "Logs", "file-text", AdminTeacher),
+        new("proctor", "คุมสอบ", "check-circle", ProctorOnly),
+        // Teacher: Clients | สอบ | Logs | เมนู (wireframe m0-oc-menu); Admin reaches it from the menu (6 tabs would not fit 390px)
+        new("proctor", "สอบ", "check-circle", new[] { NavCatalog.Teacher }, "exam"),
+    };
+
+    [CascadingParameter] private Task<AuthenticationState>? AuthStateTask { get; set; }
+
+    private string? _role;
+    private NavState? _state;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = AuthStateTask is null ? null : (await AuthStateTask).User;
+        _state = await NavService.GetAsync(user);
+        _role = _state.Role;
+    }
+}

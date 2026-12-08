@@ -1,0 +1,29 @@
+@* M1-5: pick minutes to extend (whole round or one machine). 1-240 per Server rule. *@
+<ModalShell Title="@Title" OnClose="OnClose">
+    <div class="exam-chips">
+        @foreach (var m in new[] { 5, 10, 15, 30 })
+        {
+            <button type="button" class="btn @(_minutes == m ? "btn-primary" : "btn-secondary")" @onclick="() => _minutes = m">+@m นาที</button>
+        }
+    </div>
+    <div class="form-row">
+        <label>หรือกำหนดเอง (นาที)</label>
+        <input type="number" min="1" max="240" @bind="_minutes" @bind:event="oninput" />
+    </div>
+    @if (_minutes < 1 || _minutes > 240)
+    {
+        <div class="error-text">ต่อเวลาได้ครั้งละ 1-240 นาที</div>
+    }
+    <div class="toolbar">
+        <span class="spacer"></span>
+        <button class="btn btn-secondary" @onclick="OnClose">ยกเลิก</button>
+        <button class="btn btn-primary" disabled="@(_minutes < 1 || _minutes > 240)" @onclick="() => OnConfirm.InvokeAsync(_minutes)">ต่อเวลา +@_minutes นาที</button>
+    </div>
+</ModalShell>
+
+@code {
+    [Parameter] public string Title { get; set; } = "ต่อเวลา";
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<int> OnConfirm { get; set; }
+    private int _minutes = 10;
+}

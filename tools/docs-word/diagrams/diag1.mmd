@@ -1,0 +1,32 @@
+flowchart TB
+    subgraph SRV["เครื่อง Server (192.168.1.249)"]
+        S["Server<br/>Windows Service<br/>REST API + SignalR"]
+        DB[("ไฟล์ SQLite 6 ไฟล์<br/>core / website / signin<br/>teaching / exam / activitylog")]
+        OC["OnlineConsole<br/>Blazor Server"]
+        S --- DB
+        OC -->|127.0.0.1:8787| S
+    end
+
+    subgraph TCH["เครื่องครู"]
+        C["Console (WPF)"]
+        R["Roster Manager (WPF)"]
+        RB["RemoteBridge"]
+    end
+
+    subgraph STU["เครื่องนักเรียน x40 (Reboot Restore Rx)"]
+        A["Agent<br/>Windows Service (SYSTEM)"]
+        T["AgentTray<br/>ใน session ผู้ใช้"]
+        E["Exam Shell"]
+        V["UltraVNC (winvnc)"]
+        A <-->|named pipe / loopback| T
+        T --> E
+        T --> V
+    end
+
+    MOB["มือถือครู"] -->|Tailscale| OC
+    ESP["ESP32 knob"] -->|Cloudflare Tunnel| RB
+    C -->|HTTP/HTTPS + SignalR| S
+    R -->|HTTP/HTTPS| S
+    RB -->|HTTP| S
+    A -->|poll ทุก ~30 วิ + SignalR<br/>LAN หลัก / Tailscale สำรอง| S
+    C -.->|VNC ผ่าน Server เจรจา| V

@@ -1,0 +1,149 @@
+﻿<UserControl x:Class="OnionProcOparetor.ExamShell.Views.QuestionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:math="clr-namespace:OnionProcOparetor.MathText;assembly=OnionProcOparetor.MathText"
+             PreviewKeyDown="OnPreviewKeyDown">
+    <!-- P2-E7: จอทำโจทย์ตาม docs/wireframes/q0-header … q12-zoom (แทน m1-shell-question)
+         หัวจอสูง (โลโก้ · ชื่อชุด/คำอธิบาย | ปุ่มส่ง + นาฬิกาใหญ่) · ซ้าย = เลขข้อ 5 คอลัมน์ + คำอธิบายสี + กล่องผู้สอบ/ยกมือ
+         ขวา = ครึ่งบน โจทย์+รูป · ครึ่งล่าง ส่วนตอบ · ล่าง ก่อนหน้า/ถัดไป -->
+    <Grid x:Name="Root" Background="{DynamicResource Brush.Background.Primary}">
+        <Grid.RowDefinitions>
+            <RowDefinition x:Name="HeaderRow" Height="168"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- ====== หัวจอ ====== -->
+        <Grid x:Name="HeaderBar" Background="#22252A">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Border x:Name="LogoHost" Width="126" Height="126" Margin="28,0,0,0" Visibility="Collapsed" VerticalAlignment="Center" CornerRadius="4" ClipToBounds="True">
+                <Image x:Name="LogoImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+            </Border>
+            <StackPanel x:Name="TitleHost" Grid.Column="1" VerticalAlignment="Center" Margin="22,0,22,0">
+                <TextBlock x:Name="Text1" FontSize="30" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Foreground="White"/>
+                <TextBlock x:Name="Text2" FontSize="18" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" Foreground="#C9CCD1"/>
+            </StackPanel>
+            <Grid Grid.Column="2" Margin="0,16,28,16" MinWidth="230">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Button x:Name="SubmitButton" Content="ส่งคำตอบ" HorizontalAlignment="Right" Height="46" Padding="30,0"
+                        FontSize="18" FontWeight="SemiBold" Cursor="Hand" Click="SubmitButton_Click">
+                    <Button.Template>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Bd" CornerRadius="6" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Bd" Property="Opacity" Value="0.88"/></Trigger>
+                                <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Bd" Property="Opacity" Value="0.5"/></Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Button.Template>
+                </Button>
+                <!-- นาฬิกาใหญ่อยู่ใน Viewbox: ตัวเลขย่อตามช่องหัวจอ ไม่ถูกตัด -->
+                <Viewbox Grid.Row="2" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Right" MaxHeight="80">
+                    <TextBlock x:Name="TimeText" FontSize="64" FontWeight="SemiBold" Text="--:--:--"
+                               Foreground="White" TextOptions.TextFormattingMode="Ideal"/>
+                </Viewbox>
+            </Grid>
+        </Grid>
+
+        <Grid Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="310"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ====== แถบซ้าย ====== -->
+            <Border Background="{DynamicResource Brush.Background.Card}" BorderBrush="{DynamicResource Brush.Border.Default}" BorderThickness="0,0,1.5,0">
+                <DockPanel>
+                    <!-- กล่องผู้สอบ + ยกมือ (ย้ายจากหัวจอ) -->
+                    <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Background.Sunken}" Padding="16,14,16,16">
+                        <StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                <Border Width="52" Height="52" CornerRadius="26" Background="{DynamicResource Brush.Accent.Default}" Margin="0,0,10,0">
+                                    <TextBlock x:Name="ExamineeInitial" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource Brush.Accent.OnAccent}"/>
+                                </Border>
+                                <StackPanel VerticalAlignment="Center" MaxWidth="200">
+                                    <TextBlock x:Name="ExamineeName" FontSize="18" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock x:Name="ExamineeSub" FontSize="15" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource Brush.Text.Secondary}"/>
+                                </StackPanel>
+                            </StackPanel>
+                            <Button x:Name="HandButton" Content="ยกมือ" Height="52" FontSize="18" FontWeight="SemiBold"
+                                    Style="{StaticResource ShellButtonSecondary}" Click="HandButton_Click"/>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel DockPanel.Dock="Top" Margin="18,20,12,0">
+                        <TextBlock x:Name="NavTitle" FontSize="16" FontWeight="Bold" Margin="0,0,0,12"/>
+                    </StackPanel>
+                    <!-- คำอธิบายสี 4 สถานะ -->
+                    <WrapPanel x:Name="NavLegend" DockPanel.Dock="Bottom" Margin="18,8,12,12"/>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="18,0,6,0">
+                        <WrapPanel x:Name="NavGrid" Width="280" HorizontalAlignment="Left" VerticalAlignment="Top"/>
+                    </ScrollViewer>
+                </DockPanel>
+            </Border>
+
+            <!-- ====== พื้นที่โจทย์ ====== -->
+            <Grid Grid.Column="1" Margin="30,22,30,16">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*" MinHeight="120"/>
+                    <RowDefinition Height="1.25*" MinHeight="200"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="MetaText" FontSize="20" Foreground="{DynamicResource Brush.Text.Secondary}"/>
+
+                <!-- ครึ่งบน: โจทย์ (ซ้าย) + รูป (ขวา) · ไม่มีรูป = โจทย์เต็มกว้าง · โจทย์ยาวเลื่อนในกรอบ -->
+                <Grid Grid.Row="1" Margin="0,14,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="TextColumn" Width="*"/>
+                        <ColumnDefinition x:Name="ImageColumn" Width="0"/>
+                    </Grid.ColumnDefinitions>
+                    <ScrollViewer x:Name="QuestionScroll" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <math:MathTextBlock x:Name="QuestionText" FontSize="28" LineHeight="42" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="MultiHint" Text="เลือกได้มากกว่า 1 ข้อ" FontSize="20" Margin="0,6,0,0" Visibility="Collapsed"
+                                       Foreground="{DynamicResource Brush.Text.Secondary}"/>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <Border x:Name="ImageBox" Grid.Column="1" Margin="24,0,0,0" CornerRadius="8" BorderThickness="1.5" Visibility="Collapsed" Cursor="Hand"
+                            BorderBrush="{DynamicResource Brush.Border.Default}" Background="{DynamicResource Brush.Background.Card}"
+                            ToolTip="กดเพื่อขยาย" MouseLeftButtonUp="QuestionImage_Click">
+                        <Image x:Name="QuestionImage" Stretch="Uniform" StretchDirection="DownOnly" Margin="6" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    </Border>
+                </Grid>
+
+                <!-- ครึ่งล่าง: ส่วนตอบ -->
+                <Grid x:Name="AnswerHost" Grid.Row="2" Margin="0,12,0,8"/>
+
+                <Grid Grid.Row="3" Margin="0,6,0,0">
+                    <Button x:Name="PrevButton" Content="‹ ข้อก่อนหน้า" HorizontalAlignment="Left" Height="52" FontSize="18"
+                            Style="{StaticResource ShellButtonSecondary}" Click="PrevButton_Click"/>
+                    <TextBlock x:Name="SaveText" FontSize="17" HorizontalAlignment="Center" VerticalAlignment="Center"
+                               Foreground="{DynamicResource Brush.Text.Secondary}"/>
+                    <Button x:Name="NextButton" Content="ข้อถัดไป ›" HorizontalAlignment="Right" Height="52" FontSize="18"
+                            Style="{StaticResource ShellButtonPrimary}" Click="NextButton_Click"/>
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <!-- ====== ขยายรูปเต็มจอ (q12) ====== -->
+        <Grid x:Name="ZoomOverlay" Grid.RowSpan="2" Background="#F5000000" Visibility="Collapsed" Focusable="True"
+              MouseLeftButtonUp="Zoom_Click">
+            <DockPanel Margin="40,40,40,28">
+                <TextBlock x:Name="ZoomTitle" DockPanel.Dock="Top" Foreground="White" FontSize="22" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,0,0,12" Visibility="Collapsed"/>
+                <TextBlock DockPanel.Dock="Bottom" Text="กดที่ไหนก็ได้ หรือ Esc เพื่อปิด" Foreground="White" FontSize="20" HorizontalAlignment="Center" Margin="0,18,0,6"/>
+                <Image x:Name="ZoomImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+            </DockPanel>
+        </Grid>
+    </Grid>
+</UserControl>
